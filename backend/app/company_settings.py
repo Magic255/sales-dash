@@ -25,6 +25,7 @@ def _settings_json(company):
             "salesperson_percent": str(company.salesperson_discount_limit),
             "manager_percent": str(company.manager_discount_limit),
         },
+        "expiry_warning_days": company.expiry_warning_days,
     }
 
 
@@ -45,7 +46,10 @@ def get_company_settings(_user):
 def update_company_settings(user):
     """Update company display name and role-based discount ceilings."""
     data = request.get_json(silent=True)
-    allowed = {"name", "salesperson_discount_limit", "manager_discount_limit"}
+    allowed = {
+        "name", "salesperson_discount_limit", "manager_discount_limit",
+        "expiry_warning_days",
+    }
     if not isinstance(data, dict) or not data or set(data) - allowed:
         return jsonify({"error": "Provide valid company settings."}), 400
 
@@ -57,6 +61,7 @@ def update_company_settings(user):
         "name": company.name,
         "salesperson_discount_limit": str(company.salesperson_discount_limit),
         "manager_discount_limit": str(company.manager_discount_limit),
+        "expiry_warning_days": company.expiry_warning_days,
     }
     try:
         if "name" in data:
@@ -82,16 +87,23 @@ def update_company_settings(user):
                 raise ValueError
             company_value = value.quantize(Decimal("0.01"))
             setattr(company, field, company_value)
+
+        if "expiry_warning_days" in data:
+            raw = data["expiry_warning_days"]
+            if isinstance(raw, bool) or not isinstance(raw, int) or not 1 <= raw <= 180:
+                raise ValueError
+            company.expiry_warning_days = raw
     except (ValueError, TypeError):
         db.session.rollback()
         return jsonify({
-            "error": "Use a company name and discount limits from 0 to 100 percent."
+            "error": "Use a company name, discount limits from 0 to 100 percent, and an expiry warning window from 1 to 180 days."
         }), 400
 
     new_values = {
         "name": company.name,
         "salesperson_discount_limit": str(company.salesperson_discount_limit),
         "manager_discount_limit": str(company.manager_discount_limit),
+        "expiry_warning_days": company.expiry_warning_days,
     }
     item = _settings_json(company)
     if old_values != new_values:
@@ -116,6 +128,15 @@ def update_company_settings(user):
                             "salesperson_discount_limit", "manager_discount_limit"
                         )
                     },
+                },
+            )
+        if old_values["expiry_warning_days"] != new_values["expiry_warning_days"]:
+            record_audit_event(
+                db.session, user.id, "company_settings_updated", company.id,
+                {
+                    "setting": "expiry_warning_days",
+                    "old": old_values["expiry_warning_days"],
+                    "new": new_values["expiry_warning_days"],
                 },
             )
         db.session.commit()
