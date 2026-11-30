@@ -37,6 +37,15 @@ def _company():
     return UUID(session["company_id"])
 
 
+def _supplier_is_currently_approved(supplier):
+    today = date.today()
+    return (
+        supplier.status == "approved"
+        and (supplier.licence_valid_until is None or supplier.licence_valid_until >= today)
+        and (supplier.next_review_date is None or supplier.next_review_date >= today)
+    )
+
+
 def _text(data, key, limit, required=True):
     value = data.get(key)
     if not isinstance(value, str):
@@ -296,8 +305,10 @@ def request_supplier_payout(user, supplier_id):
         )
         if supplier is None:
             return jsonify({"error": "Supplier not found."}), 404
-        if supplier.status != "approved":
-            return jsonify({"error": "Supplier must be approved before payout preparation."}), 409
+        if not _supplier_is_currently_approved(supplier):
+            return jsonify(
+                {"error": "Supplier approval is expired or its review is overdue."}
+            ), 409
 
         beneficiary_id = UUID(_text(data, "beneficiary_id", 36))
         beneficiary = db.session.scalar(
@@ -570,8 +581,10 @@ def approve_and_simulate_payout(user, payout_id):
     supplier = db.session.scalar(
         select(Supplier).where(Supplier.id == item.supplier_id, Supplier.company_id == company_id)
     )
-    if supplier is None or supplier.status != "approved":
-        return jsonify({"error": "Supplier is no longer approved."}), 409
+    if supplier is None or not _supplier_is_currently_approved(supplier):
+        return jsonify(
+            {"error": "Supplier approval is expired or its review is overdue."}
+        ), 409
     try:
         adapter = get_payment_provider("simulation")
         result = adapter.submit(
