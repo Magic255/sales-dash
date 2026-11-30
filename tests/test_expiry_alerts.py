@@ -207,7 +207,7 @@ def test_daily_expiry_digest_is_deduplicated_and_only_admins_managers_receive_it
                 db.select(AppNotification)
             ).all()
             assert len(all_notifications) == 4
-            assert sum("EXPIRED" in item.title for item in all_notifications) == 2
+            assert sum("2 expired" in item.title for item in all_notifications) == 2
     finally:
         with application.app_context():
             db.session.remove()
