@@ -199,51 +199,181 @@ def list_supplier_payouts(_user, supplier_id):
 @login_required
 @company_permission_required("manage_suppliers")
 def request_supplier_payout(user, supplier_id):
-    data=request.get_json(silent=True)
-    if not isinstance(data,dict):
-        return jsonify({"error":"Send a JSON object."}),400
-    company_id=_company()
-    supplier=db.session.scalar(select(Supplier).where(
-        Supplier.id==supplier_id,Supplier.company_id==company_id))
-    if supplier is None:
-        return jsonify({"error":"Supplier not found."}),404
-    if supplier.status!="approved":
-        return jsonify({"error":"Supplier must be approved before payout preparation."}),409
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object."}), 400
+    company_id = _company()
     try:
-        beneficiary_id=UUID(_text(data,"beneficiary_id",36))
-        beneficiary=db.session.scalar(select(SupplierBeneficiary).where(
-            SupplierBeneficiary.id==beneficiary_id,
-            SupplierBeneficiary.company_id==company_id,
-            SupplierBeneficiary.supplier_id==supplier_id,
-        ))
-        if beneficiary is None or beneficiary.status!="verified":
-            return jsonify({"error":"A verified beneficiary for this supplier is required."}),409
-        amount=Decimal(_text(data,"amount",32))
-        if not amount.is_finite() or amount<=0 or amount.as_tuple().exponent < -2:
-            raise ValueError("Amount must be positive with at most two decimal places.")
-        currency=_text(data,"currency",3).upper()
-        if currency!=beneficiary.currency:
-            return jsonify({"error":"Payout currency must match the verified beneficiary."}),409
-        key=_text(data,"idempotency_key",120)
-        purpose=_text(data,"purpose_reference",160)
-        item=SupplierPayoutInstruction(
-            company_id=company_id,supplier_id=supplier_id,beneficiary_id=beneficiary.id,
-            amount=amount,currency=currency,purpose_reference=purpose,
-            idempotency_key=key,status="pending_approval",created_by_user_id=user.id,
+        supplier = db.session.scalar(select(Supplier).where(
+            Supplier.id == supplier_id, Supplier.company_id == company_id
+        ).with_for_update())
+        if supplier is None:
+            return jsonify({"error": "Supplier not found."}), 404
+        if supplier.status != "approved":
+            return jsonify({"error": "Supplier must be approved before payout preparation."}), 409
+
+        beneficiary_id = UUID(_text(data, "beneficiary_id", 36))
+        beneficiary = db.session.scalar(select(SupplierBeneficiary).where(
+            SupplierBeneficiary.id == beneficiary_id,
+            SupplierBeneficiary.company_id == company_id,
+            SupplierBeneficiary.supplier_id == supplier_id,
+        ).with_for_update())
+        if beneficiary is None or beneficiary.status != "verified":
+            return jsonify({"error": "A verified beneficiary for this supplier is required."}), 409
+
+        amount = _payment_money(data.get("amount"), "Payout amount")
+        currency = _text(data, "currency", 3).upper()
+        if currency != beneficiary.currency:
+            return jsonify({"error": "Payout currency must match the verified beneficiary."}), 409
+        key = _text(data, "idempotency_key", 120)
+        purpose = _text(data, "purpose_reference", 160)
+        payload = data.get("allocations")
+        if not isinstance(payload, list) or not payload or len(payload) > 100:
+            raise ValueError("Provide between one and 100 invoice or statement payout allocations.")
+
+        parsed, seen = [], set()
+        for entry in payload:
+            if not isinstance(entry, dict):
+                raise ValueError("Each payout allocation must be an object.")
+            has_invoice = bool(entry.get("invoice_id"))
+            has_statement = bool(entry.get("statement_id"))
+            if has_invoice == has_statement:
+                raise ValueError("Each payout allocation must identify exactly one invoice or statement.")
+            source_type = "invoice" if has_invoice else "statement"
+            try:
+                source_id = UUID(str(entry.get("invoice_id" if has_invoice else "statement_id")))
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("Each payout allocation requires a valid source ID.") from None
+            source_key = (source_type, source_id)
+            if source_key in seen:
+                raise ValueError("A payable source may appear only once per payout.")
+            seen.add(source_key)
+            parsed.append((
+                source_type, source_id,
+                _payment_money(entry.get("amount"), "Payout allocation amount"),
+            ))
+        if sum((row[2] for row in parsed), Decimal("0")) != amount:
+            raise ValueError("Payout amount must equal the sum of its payable allocations.")
+
+        invoice_ids = [source_id for kind, source_id, _ in parsed if kind == "invoice"]
+        statement_ids = [source_id for kind, source_id, _ in parsed if kind == "statement"]
+        invoices = db.session.scalars(select(SupplierInvoice).where(
+            SupplierInvoice.company_id == company_id,
+            SupplierInvoice.supplier_id == supplier_id,
+            SupplierInvoice.id.in_(invoice_ids),
+        ).order_by(SupplierInvoice.id).with_for_update()).all() if invoice_ids else []
+        if len(invoices) != len(invoice_ids):
+            raise ValueError("Every payout invoice must belong to this supplier and company.")
+        statements = db.session.scalars(select(ConsignmentSettlementStatement).join(
+            SupplierConsignmentAgreement,
+            (SupplierConsignmentAgreement.company_id == ConsignmentSettlementStatement.company_id)
+            & (SupplierConsignmentAgreement.id == ConsignmentSettlementStatement.agreement_id),
+        ).where(
+            ConsignmentSettlementStatement.company_id == company_id,
+            SupplierConsignmentAgreement.supplier_id == supplier_id,
+            ConsignmentSettlementStatement.id.in_(statement_ids),
+        ).order_by(ConsignmentSettlementStatement.id).with_for_update()).all() if statement_ids else []
+        if len(statements) != len(statement_ids):
+            raise ValueError("Every payout statement must belong to this supplier and company.")
+        if any(row.match_status != "matched" for row in invoices):
+            raise ValueError("Payouts can only target matched supplier invoices.")
+        if any(row.status != "approved" or row.total_amount <= 0 for row in statements):
+            raise ValueError("Payouts can only target approved positive statements; credit statements are not cash payables.")
+        sources = {("invoice", row.id): row for row in invoices}
+        sources.update({("statement", row.id): row for row in statements})
+        if any(row.currency != currency for row in sources.values()):
+            raise ValueError("Payout currency must match every allocated payable source.")
+
+        credits, paid_invoices, paid_statements = {}, {}, {}
+        if invoice_ids:
+            rows = db.session.execute(select(
+                SupplierCreditNote.invoice_id,
+                func.coalesce(func.sum(SupplierCreditNote.total_amount), 0),
+            ).where(
+                SupplierCreditNote.company_id == company_id,
+                SupplierCreditNote.supplier_id == supplier_id,
+                SupplierCreditNote.invoice_id.in_(invoice_ids),
+            ).group_by(SupplierCreditNote.invoice_id)).all()
+            credits = {key: Decimal(str(value)) for key, value in rows}
+            rows = db.session.execute(select(
+                SupplierPaymentAllocation.invoice_id,
+                func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0),
+            ).where(
+                SupplierPaymentAllocation.company_id == company_id,
+                SupplierPaymentAllocation.invoice_id.in_(invoice_ids),
+            ).group_by(SupplierPaymentAllocation.invoice_id)).all()
+            paid_invoices = {key: Decimal(str(value)) for key, value in rows}
+        if statement_ids:
+            old_rows = db.session.execute(select(
+                ConsignmentSupplierPaymentAllocation.statement_id,
+                func.coalesce(func.sum(ConsignmentSupplierPaymentAllocation.amount), 0),
+            ).where(
+                ConsignmentSupplierPaymentAllocation.company_id == company_id,
+                ConsignmentSupplierPaymentAllocation.statement_id.in_(statement_ids),
+            ).group_by(ConsignmentSupplierPaymentAllocation.statement_id)).all()
+            new_rows = db.session.execute(select(
+                SupplierPaymentAllocation.statement_id,
+                func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0),
+            ).where(
+                SupplierPaymentAllocation.company_id == company_id,
+                SupplierPaymentAllocation.statement_id.in_(statement_ids),
+            ).group_by(SupplierPaymentAllocation.statement_id)).all()
+            paid_statements = {key: Decimal(str(value)) for key, value in old_rows}
+            for source_id, paid in new_rows:
+                paid_statements[source_id] = paid_statements.get(source_id, Decimal("0")) + Decimal(str(paid))
+
+        reserved_invoices, reserved_statements = _reserved_payout_balances(
+            company_id, invoice_ids, statement_ids
+        )
+        for kind, source_id, allocation_amount in parsed:
+            row = sources[(kind, source_id)]
+            if kind == "invoice":
+                payable = max(
+                    Decimal(row.total_amount) - credits.get(source_id, Decimal("0")),
+                    Decimal("0"),
+                )
+                already_paid = paid_invoices.get(source_id, Decimal("0"))
+                reserved = reserved_invoices.get(source_id, Decimal("0"))
+            else:
+                payable = Decimal(row.total_amount)
+                already_paid = paid_statements.get(source_id, Decimal("0"))
+                reserved = reserved_statements.get(source_id, Decimal("0"))
+            available = max(payable - already_paid - reserved, Decimal("0"))
+            if allocation_amount > available:
+                raise ValueError(
+                    f"Payout allocation exceeds the available balance for {kind} {source_id}."
+                )
+
+        item = SupplierPayoutInstruction(
+            company_id=company_id, supplier_id=supplier_id,
+            beneficiary_id=beneficiary.id, amount=amount, currency=currency,
+            purpose_reference=purpose, idempotency_key=key,
+            status="pending_approval", created_by_user_id=user.id,
         )
         db.session.add(item)
         db.session.flush()
-        record_audit_event(db.session,user.id,"supplier_payout_requested",company_id,
-            {"supplier_id":str(supplier_id),"payout_id":str(item.id),"amount":str(amount),"currency":currency})
-        result=_payout_json(item)
+        allocation_rows = [SupplierPayoutAllocation(
+            company_id=company_id, payout_id=item.id,
+            invoice_id=source_id if kind == "invoice" else None,
+            statement_id=source_id if kind == "statement" else None,
+            amount=allocation_amount,
+        ) for kind, source_id, allocation_amount in parsed]
+        db.session.add_all(allocation_rows)
+        db.session.flush()
+        record_audit_event(db.session, user.id, "supplier_payout_requested", company_id, {
+            "supplier_id": str(supplier_id), "payout_id": str(item.id),
+            "amount": str(amount), "currency": currency,
+            "allocation_count": len(allocation_rows),
+        })
+        result = _payout_json(item)
         db.session.commit()
-    except (ValueError,InvalidOperation) as error:
+    except (ValueError, InvalidOperation) as error:
         db.session.rollback()
-        return jsonify({"error":str(error)}),400
+        return jsonify({"error": str(error)}), 400
     except IntegrityError:
         db.session.rollback()
-        return jsonify({"error":"Duplicate payout idempotency key or invalid payout reference."}),409
-    return jsonify({"item":result}),201
+        return jsonify({"error": "Duplicate payout idempotency key or invalid payout allocation."}), 409
+    return jsonify({"item": result}), 201
 
 
 @supplier_payouts_bp.post("/supplier-payouts/<uuid:payout_id>/approve-and-simulate")
