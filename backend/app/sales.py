@@ -606,7 +606,7 @@ def _allocate_fifo_movements(
 ):
     """Allocate movements FEFO across eligible batches; undated lots come last."""
     balances = _batch_balances(company_id, product_id)
-    # FEFO: dated batches first by their own verified expiry date; undated stock
+    # FEFO: dated batches first by their own recorded expiry date; undated stock
     # follows dated stock, with receipt time and ID as stable tie-breakers.
     balances.sort(key=lambda item: (
         item["batch"].expiry_date is None,
