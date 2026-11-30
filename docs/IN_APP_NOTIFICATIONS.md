@@ -5,7 +5,7 @@ decisions, and inventory batch expiry events.
 
 ## Stock expiry digest
 
-- A dedicated daily job runs at **08:00 Africa/Dar_es_Salaam (EAT)**.
+- The expiry-digest worker is implemented and can be run manually in a controlled development/test environment. Automatic scheduling is intentionally deferred while the in-app feature is built and validated.
 - It evaluates each received stock batch against that company's configurable
   `expiry_warning_days` window (default 30 days).
 - A batch creates an alert only when its lifecycle state newly changes to
@@ -30,7 +30,7 @@ decisions, and inventory batch expiry events.
 
 ## Worker security and provisioning
 
-The Cron Job connects using the dedicated `sales_dash_expiry_worker` role,
+When the worker is run, it connects using the dedicated `sales_dash_expiry_worker` role,
 not the web runtime login or database-owner login. Migration 0025 creates the
 role as **NOLOGIN**, grants only the columns needed to inspect expiry status,
 and adds worker-specific row-level security policies. The worker can enumerate
@@ -47,18 +47,13 @@ environment with `ADMIN_DATABASE_URL` set:
 flask --app backend/run.py provision-expiry-worker
 ```
 
-Choose a unique password of at least 32 characters. Store a PostgreSQL
-connection URL for the dedicated role in the protected Render Cron Job
-environment variable `EXPIRY_WORKER_DATABASE_URL`. Do not use
+Choose a unique password of at least 32 characters. Provide the dedicated role's PostgreSQL connection URL through the local or test environment variable `EXPIRY_WORKER_DATABASE_URL`. Do not use
 `ADMIN_DATABASE_URL`, the database-owner URL, or `APP_DATABASE_URL` for this
 job. The worker verifies at startup that it is connected as
 `sales_dash_expiry_worker` and that the role is neither superuser nor
 BYPASSRLS.
 
-Render Cron schedules use UTC; `0 5 * * *` corresponds to 08:00 EAT. The
-Blueprint definition does not create or run a production job until the
-Blueprint is explicitly applied. No production data or settings are changed
-by this repository change.
+Automatic daily scheduling and production activation are out of scope for this build phase. No hosting provider or production environment is configured by this change.
 
 ## Notification privacy
 
