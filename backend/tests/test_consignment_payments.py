@@ -1,4 +1,5 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from uuid import UUID
 from decimal import Decimal
 
 from app import create_app
@@ -600,7 +601,7 @@ def test_payout_requires_current_supplier_approval_at_preparation_and_approval()
                 verified_by_user_id=admin.user_id,
                 verified_at=datetime.now(timezone.utc),
             )
-            supplier.licence_valid_until = date.today() - __import__("datetime").timedelta(days=1)
+            supplier.licence_valid_until = date.today() - timedelta(days=1)
             db.session.add(beneficiary)
             db.session.commit()
             beneficiary_id = str(beneficiary.id)
@@ -621,7 +622,7 @@ def test_payout_requires_current_supplier_approval_at_preparation_and_approval()
         assert "expired" in expired_prepare.json["error"]
 
         with app.app_context():
-            supplier = db.session.get(Supplier, __import__("uuid").UUID(supplier_id))
+            supplier = db.session.get(Supplier, UUID(supplier_id))
             supplier.licence_valid_until = date.today()
             db.session.commit()
 
@@ -655,7 +656,7 @@ def test_payout_requires_current_supplier_approval_at_preparation_and_approval()
         assert approval.status_code == 409
         assert "expired" in approval.json["error"]
         with app.app_context():
-            payout = db.session.get(SupplierPayoutInstruction, __import__("uuid").UUID(payout_id))
+            payout = db.session.get(SupplierPayoutInstruction, UUID(payout_id))
             assert payout.status == "pending_approval"
             assert payout.approved_by_user_id is None
     finally:
