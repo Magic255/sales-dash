@@ -77,12 +77,18 @@ suppliers.
 - `POST /api/supplier-beneficiaries/{beneficiary_id}/verify`: independently
   verify a pending beneficiary. The creator cannot verify their own entry.
 - `POST /api/suppliers/{supplier_id}/payouts`: prepare a payout instruction
-  against a verified beneficiary. It records amount, currency, purpose
-  reference, and a company-unique idempotency key. It does not send money.
+  against a verified beneficiary and explicit invoice/statement allocations.
+  The allocation total must equal the payout amount. Pending instructions reserve
+  those payable balances to prevent a second payout or manual payment consuming
+  the same amount. It does not send money.
 - `GET /api/suppliers/{supplier_id}/payouts`: list payout instructions.
 - `POST /api/supplier-payouts/{payout_id}/approve-and-simulate`: a different
   company member must approve the instruction. The offline simulator returns a
   synthetic `SIM-...` transaction reference and sets `simulated=true`.
+  Because no funds move, this releases the reservation without reducing the
+  actual payable balance.
+- `POST /api/supplier-payouts/{payout_id}/cancel`: cancel a pending instruction
+  and release its reserved payable balance.
 
 A simulated payout is never a settled supplier invoice or consignment
 statement, and does not change a payable balance. It is deliberately not
@@ -126,3 +132,12 @@ bank transaction through both endpoints.
 Payout simulations remain entirely separate from this ledger. A
 `simulated_success` payout is not proof of transfer and is never counted as a
 supplier payment or used to reduce an invoice or statement balance.
+
+
+Pending payout reservations are reported separately from actual outstanding
+balances as `reserved_for_payout` and `available_to_pay`. Manual payment
+recording and payout preparation both check the available balance after actual
+payments and active reservations. Cancellation and successful offline
+simulation release the reservation. The payment ledger still changes only when
+a completed payment is manually recorded; a simulator result is never treated
+as a payment.
