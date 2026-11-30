@@ -570,6 +570,11 @@ def supplier_obligations(_user, supplier_id):
             "net_payable": str(net_payable), "recorded_payments": str(allocated),
             "outstanding": str(outstanding), "reserved_for_payout": str(reserved),
             "available_to_pay": str(available),
+            "overpayment_amount": str(max(allocated - net_payable, Decimal("0"))),
+            "payment_status": ("not_payable" if net_payable == 0 and allocated == 0 else
+                               "overpaid" if allocated > net_payable else
+                               "unpaid" if allocated == 0 else
+                               "paid" if allocated == net_payable else "partially_paid"),
         })
         add_total(row.currency, "consignment_outstanding", outstanding)
         add_total(row.currency, "consignment_available_to_pay", available)
