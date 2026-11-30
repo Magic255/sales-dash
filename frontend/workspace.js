@@ -2177,11 +2177,21 @@ async function loadSupplierPaymentObligations() {
     "/api/suppliers/" + encodeURIComponent(supplierId) + "/obligations"
   );
   supplierPaymentObligations = data;
-  const overpaid = (data.items.supplier_invoices || []).filter(
+  const overpaidInvoices = (data.items.supplier_invoices || []).filter(
     (item) => item.payment_status === "overpaid" && Number(item.overpayment_amount) > 0
   );
-  document.querySelector("#supplier-payment-message").textContent = overpaid.length
-    ? "Review required: " + overpaid.map((item) => item.invoice_reference + " is overpaid by " + amount(item.currency, item.overpayment_amount)).join("; ") + "."
+  const overpaidStatements = (data.items.consignment_statements || []).filter(
+    (item) => item.payment_status === "overpaid" && Number(item.overpayment_amount) > 0
+  );
+  const warnings = [
+    ...overpaidInvoices.map((item) => item.invoice_reference + " is overpaid by " + amount(item.currency, item.overpayment_amount)),
+    ...overpaidStatements.map((item) => "Consignment statement " + item.period_start + " is overpaid by " + amount(item.currency, item.overpayment_amount)),
+  ];
+  for (const credit of data.unapplied_consignment_credits || []) {
+    warnings.push("Unapplied consignment credit: " + amount(credit.currency, credit.amount));
+  }
+  document.querySelector("#supplier-payment-message").textContent = warnings.length
+    ? "Review required: " + warnings.join("; ") + "."
     : "";
   const currencies = Object.keys(data.totals_by_currency || {});
   currencySelect.replaceChildren(new Option("Choose currency", ""));
