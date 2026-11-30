@@ -17,18 +17,18 @@ depends_on = None
 def upgrade():
     # This role has no login until an operator provisions a dedicated password.
     op.execute("""
-    DO $$
-    BEGIN
-        IF NOT EXISTS (
-            SELECT 1 FROM pg_catalog.pg_roles
-            WHERE rolname = 'sales_dash_expiry_worker'
-        ) THEN
-            CREATE ROLE sales_dash_expiry_worker
-                NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
-                NOINHERIT NOREPLICATION;
-        END IF;
-    END
-    $$;
+        DO $$
+        BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_catalog.pg_roles
+                WHERE rolname = 'sales_dash_expiry_worker'
+            ) THEN
+                CREATE ROLE sales_dash_expiry_worker
+                    NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+                    NOINHERIT NOREPLICATION;
+            END IF;
+        END
+        $$;
     """)
 
     op.create_table(
@@ -37,8 +37,10 @@ def upgrade():
         sa.Column("batch_id", sa.Uuid(), nullable=False),
         sa.Column("alert_state", sa.String(length=20), nullable=False),
         sa.Column(
-            "updated_at", sa.DateTime(timezone=True),
-            server_default=sa.func.now(), nullable=False,
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
         ),
         sa.PrimaryKeyConstraint(
             "company_id", "batch_id",
@@ -109,11 +111,11 @@ def upgrade():
         FOR ALL TO sales_dash_expiry_worker
         USING (
             company_id =
-            NULLIF(current_setting('app.current_company_id', true), '')::uuid
+                NULLIF(current_setting('app.current_company_id', true), '')::uuid
         )
         WITH CHECK (
             company_id =
-            NULLIF(current_setting('app.current_company_id', true), '')::uuid
+                NULLIF(current_setting('app.current_company_id', true), '')::uuid
         )
     """)
     op.execute("""
@@ -122,10 +124,28 @@ def upgrade():
         FOR INSERT TO sales_dash_expiry_worker
         WITH CHECK (
             company_id =
-            NULLIF(current_setting('app.current_company_id', true), '')::uuid
+                NULLIF(current_setting('app.current_company_id', true), '')::uuid
+            AND recipient_user_id IN (
+                SELECT user_id
+                FROM company_memberships
+                WHERE company_id =
+                    NULLIF(current_setting('app.current_company_id', true), '')::uuid
+                  AND role IN ('admin', 'manager')
+                  AND status = 'active'
+            )
         )
     """)
 
+    op.execute("""
+        DO $$
+        BEGIN
+            EXECUTE format(
+                'GRANT CONNECT ON DATABASE %I TO sales_dash_expiry_worker',
+                current_database()
+            );
+        END
+        $$;
+    """)
     op.execute("GRANT USAGE ON SCHEMA public TO sales_dash_expiry_worker")
     op.execute(
         "GRANT SELECT (id, expiry_warning_days, is_active) "
@@ -151,9 +171,7 @@ def upgrade():
         "GRANT SELECT, INSERT, UPDATE ON inventory_expiry_alert_states "
         "TO sales_dash_expiry_worker"
     )
-    op.execute(
-        "GRANT INSERT ON app_notifications TO sales_dash_expiry_worker"
-    )
+    op.execute("GRANT INSERT ON app_notifications TO sales_dash_expiry_worker")
 
 
 def downgrade():
@@ -210,14 +228,14 @@ def downgrade():
     )
     op.execute("REVOKE USAGE ON SCHEMA public FROM sales_dash_expiry_worker")
     op.execute("""
-        DO $
+        DO $$
         BEGIN
             EXECUTE format(
                 'REVOKE CONNECT ON DATABASE %I FROM sales_dash_expiry_worker',
                 current_database()
             );
         END
-        $;
+        $$;
     """)
     op.execute("ALTER ROLE sales_dash_expiry_worker NOLOGIN")
     op.drop_constraint(
