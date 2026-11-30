@@ -624,6 +624,26 @@ def test_payout_requires_current_supplier_approval_at_preparation_and_approval()
         with app.app_context():
             supplier = db.session.get(Supplier, UUID(supplier_id))
             supplier.licence_valid_until = date.today()
+            supplier.next_review_date = date.today() - timedelta(days=1)
+            db.session.commit()
+
+        overdue_review_prepare = client.post(
+            f"/api/suppliers/{supplier_id}/payouts",
+            json={
+                "beneficiary_id": beneficiary_id,
+                "amount": "25.00",
+                "currency": "TZS",
+                "purpose_reference": "OVERDUE-REVIEW-PREPARE",
+                "idempotency_key": "PAYOUT-OVERDUE-REVIEW-PREPARE",
+                "allocations": [{"statement_id": statement_id, "amount": "25.00"}],
+            },
+        )
+        assert overdue_review_prepare.status_code == 409
+        assert "review" in overdue_review_prepare.json["error"]
+
+        with app.app_context():
+            supplier = db.session.get(Supplier, UUID(supplier_id))
+            supplier.next_review_date = None
             db.session.commit()
 
         prepared = client.post(
@@ -641,8 +661,8 @@ def test_payout_requires_current_supplier_approval_at_preparation_and_approval()
         payout_id = prepared.json["item"]["id"]
 
         with app.app_context():
-            supplier = db.session.get(Supplier, __import__("uuid").UUID(supplier_id))
-            supplier.licence_valid_until = date.today() - __import__("datetime").timedelta(days=1)
+            supplier = db.session.get(Supplier, UUID(supplier_id))
+            supplier.next_review_date = date.today() - timedelta(days=1)
             db.session.commit()
 
         reviewer = app.test_client()
