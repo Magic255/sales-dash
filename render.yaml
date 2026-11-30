@@ -58,6 +58,21 @@ services:
     maxmemoryPolicy: allkeys-lru
     persistenceMode: journal-snapshot
 
+
+  # Dedicated, read-only inventory scanner. Render cron schedules are UTC:
+  # 05:00 UTC is 08:00 Africa/Dar_es_Salaam (EAT).
+  - type: cron
+    name: sales-dash-expiry-digest
+    runtime: python
+    region: singapore
+    plan: starter
+    schedule: "0 5 * * *"
+    buildCommand: pip install -r requirements.txt
+    startCommand: python backend/run_expiry_worker.py
+    envVars:
+      - key: EXPIRY_WORKER_DATABASE_URL
+        sync: false
+
 databases:
   - name: sales-dash-db
     databaseName: sales_dash
