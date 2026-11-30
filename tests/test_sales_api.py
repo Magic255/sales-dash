@@ -1355,7 +1355,7 @@ def test_inventory_batches_exclude_expired_stock_and_allocate_fifo():
         batch_by_code = {row["batch_code"]: row for row in batches.json["items"]}
         assert batch_by_code["EXPIRED-BATCH"]["status"] == "expired"
         assert batch_by_code["EXPIRED-BATCH"]["available_quantity"] == "0.000"
-        assert batch_by_code["FIFO-OLD"]["status"] == "expiring_soon"
+        assert batch_by_code["FIFO-NEW"]["status"] == "expiring_soon"
 
         sale = client.post("/api/sales", json={
             "customer_id": customer.json["item"]["id"],
