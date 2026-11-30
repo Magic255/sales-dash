@@ -157,6 +157,7 @@ instructions against available invoice or consignment balances, and review or
 cancel pending instructions. A different company member can approve an
 instruction in the offline simulator. The interface and API reject unmasked
 destination numbers; use only a display reference such as "Account ending
-1234". No full account number, wallet PIN, OTP, provider credential, or actual
-payment instruction is collected. The simulator remains non-financial and
-does not settle supplier balances.
+1234". No full account number, wallet PIN, OTP, or provider credential is
+collected. Payout instructions are internal reservations only and are not
+sent to a bank or mobile-money network. The simulator remains non-financial
+and does not settle supplier balances.
