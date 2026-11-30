@@ -244,16 +244,23 @@ def test_expiry_worker_can_dispatch_companies_but_only_read_selected_tenant_inve
     with postgres_app.app_context():
         user_a, company_a, company_b = make_identity()
         user_b = User(email=f"{uuid4()}@example.test")
-        db.session.add(user_b)
+        salesperson = User(email=f"{uuid4()}@example.test")
+        db.session.add_all([user_b, salesperson])
         db.session.flush()
-        db.session.add(
+        db.session.add_all([
             CompanyMembership(
                 company_id=company_b.id,
                 user_id=user_b.id,
                 role="admin",
                 status="active",
-            )
-        )
+            ),
+            CompanyMembership(
+                company_id=company_a.id,
+                user_id=salesperson.id,
+                role="salesperson",
+                status="active",
+            ),
+        ])
         product_a = Product(
             company_id=company_a.id,
             sku="WORKER-A",
@@ -272,7 +279,7 @@ def test_expiry_worker_can_dispatch_companies_but_only_read_selected_tenant_inve
         )
         db.session.add_all([product_a, product_b])
         db.session.flush()
-        user_a_id, user_b_id = user_a.id, user_b.id
+        user_a_id, user_b_id, salesperson_id = user_a.id, user_b.id, salesperson.id
         company_a_id, company_b_id = company_a.id, company_b.id
         product_a_id, product_b_id = product_a.id, product_b.id
         db.session.commit()
@@ -309,6 +316,39 @@ def test_expiry_worker_can_dispatch_companies_but_only_read_selected_tenant_inve
                         db.session.execute(
                             text("UPDATE products SET name = 'not allowed' WHERE id = :id"),
                             {"id": str(product_a_id)},
+                        )
+
+                db.session.execute(
+                    text(
+                        "INSERT INTO app_notifications "
+                        "(id, company_id, recipient_user_id, dedupe_key, "
+                        "notification_type, title, message) "
+                        "VALUES (CAST(:id AS uuid), CAST(:company AS uuid), "
+                        "CAST(:recipient AS uuid), 'expiry-digest:test', "
+                        "'inventory_expiry_digest', 'Stock expiry', 'One batch update')"
+                    ),
+                    {
+                        "id": str(uuid4()),
+                        "company": str(company_a_id),
+                        "recipient": str(user_a_id),
+                    },
+                )
+                with pytest.raises(DBAPIError):
+                    with db.session.begin_nested():
+                        db.session.execute(
+                            text(
+                                "INSERT INTO app_notifications "
+                                "(id, company_id, recipient_user_id, dedupe_key, "
+                                "notification_type, title, message) "
+                                "VALUES (CAST(:id AS uuid), CAST(:company AS uuid), "
+                                "CAST(:recipient AS uuid), 'expiry-digest:forbidden', "
+                                "'inventory_expiry_digest', 'Stock expiry', 'Not allowed')"
+                            ),
+                            {
+                                "id": str(uuid4()),
+                                "company": str(company_a_id),
+                                "recipient": str(salesperson_id),
+                            },
                         )
         finally:
             db.session.rollback()
