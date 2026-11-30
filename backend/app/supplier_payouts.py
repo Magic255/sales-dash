@@ -493,8 +493,12 @@ def supplier_obligations(_user, supplier_id):
     statement_items = []
     totals = {}
     def add_total(currency, key, amount):
-        totals.setdefault(currency, {"invoice_outstanding": Decimal("0"),
-                                      "consignment_outstanding": Decimal("0")})
+        totals.setdefault(currency, {
+            "invoice_outstanding": Decimal("0"),
+            "invoice_available_to_pay": Decimal("0"),
+            "consignment_outstanding": Decimal("0"),
+            "consignment_available_to_pay": Decimal("0"),
+        })
         totals[currency][key] += amount
 
     invoice_paid = {}
@@ -507,17 +511,23 @@ def supplier_obligations(_user, supplier_id):
             SupplierPaymentAllocation.invoice_id.in_(invoice_ids),
         ).group_by(SupplierPaymentAllocation.invoice_id)).all()
         invoice_paid = {key: Decimal(str(value)) for key, value in paid_rows}
+    reserved_invoices, reserved_statements = _reserved_payout_balances(
+        company_id, invoice_ids, statement_ids
+    )
 
     for row in invoices:
         credit = credits.get(row.id, Decimal("0"))
         payable = max(Decimal(row.total_amount) - credit, Decimal("0"))
         allocated = invoice_paid.get(row.id, Decimal("0"))
         outstanding = max(payable - allocated, Decimal("0"))
+        reserved = reserved_invoices.get(row.id, Decimal("0"))
+        available = max(outstanding - reserved, Decimal("0"))
         invoice_items.append({
             "invoice_id": str(row.id), "invoice_reference": row.invoice_reference,
             "invoice_date": row.invoice_date.isoformat(), "currency": row.currency,
             "invoice_total": str(row.total_amount), "credit_notes_total": str(credit),
             "allocated_payments": str(allocated), "outstanding": str(outstanding),
+            "reserved_for_payout": str(reserved), "available_to_pay": str(available),
             "overpayment_amount": str(max(allocated - payable, Decimal("0"))),
             "payment_status": ("not_payable" if payable == 0 and allocated == 0 else
                                "overpaid" if allocated > payable else
@@ -525,18 +535,23 @@ def supplier_obligations(_user, supplier_id):
                                "paid" if allocated == payable else "partially_paid"),
         })
         add_total(row.currency, "invoice_outstanding", outstanding)
+        add_total(row.currency, "invoice_available_to_pay", available)
 
     for row in statements:
         allocated = paid.get(row.id, Decimal("0"))
         outstanding = max(Decimal(row.total_amount) - allocated, Decimal("0"))
+        reserved = reserved_statements.get(row.id, Decimal("0"))
+        available = max(outstanding - reserved, Decimal("0"))
         statement_items.append({
             "statement_id": str(row.id), "agreement_id": str(row.agreement_id),
             "period_start": row.period_start.isoformat(),
             "period_end": row.period_end.isoformat(), "currency": row.currency,
             "statement_total": str(row.total_amount), "recorded_payments": str(allocated),
-            "outstanding": str(outstanding),
+            "outstanding": str(outstanding), "reserved_for_payout": str(reserved),
+            "available_to_pay": str(available),
         })
         add_total(row.currency, "consignment_outstanding", outstanding)
+        add_total(row.currency, "consignment_available_to_pay", available)
 
     return jsonify({
         "supplier_id": str(supplier_id),
@@ -782,10 +797,12 @@ def record_supplier_payment(user, supplier_id):
             if kind == "invoice":
                 payable = max(Decimal(row.total_amount) - credits.get(source_id, Decimal("0")), Decimal("0"))
                 already_paid = paid_invoices.get(source_id, Decimal("0"))
+                reserved = reserved_invoices.get(source_id, Decimal("0"))
             else:
                 payable = Decimal(row.total_amount)
                 already_paid = paid_statements.get(source_id, Decimal("0"))
-            outstanding = max(payable - already_paid, Decimal("0"))
+                reserved = reserved_statements.get(source_id, Decimal("0"))
+            outstanding = max(payable - already_paid - reserved, Decimal("0"))
             if allocation_amount > outstanding:
                 raise ValueError(f"Allocation exceeds the outstanding balance for {kind} {source_id}.")
 
@@ -847,6 +864,9 @@ def supplier_invoice_balance(_user, invoice_id):
                if invoice.match_status == "matched" else Decimal("0"))
     allocated = Decimal(str(paid or 0))
     outstanding = max(payable - allocated, Decimal("0"))
+    reserved, _ = _reserved_payout_balances(company_id, [invoice.id], [])
+    reserved_amount = reserved.get(invoice.id, Decimal("0"))
+    available = max(outstanding - reserved_amount, Decimal("0"))
     return jsonify({
         "invoice_id": str(invoice.id), "match_status": invoice.match_status,
         "currency": invoice.currency, "invoice_total": str(invoice.total_amount),
