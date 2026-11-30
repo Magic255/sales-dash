@@ -96,7 +96,10 @@ def update_company_settings(user):
     except (ValueError, TypeError):
         db.session.rollback()
         return jsonify({
-            "error": "Use a company name, discount limits from 0 to 100 percent, and an expiry warning window from 1 to 180 days."
+            "error": (
+                "Use a company name, discount limits from 0 to 100 percent, "
+                "and an expiry warning window from 1 to 180 days."
+            ),
         }), 400
 
     new_values = {
