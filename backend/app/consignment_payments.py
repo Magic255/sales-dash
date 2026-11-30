@@ -312,9 +312,11 @@ def consignment_statement_balance(_user, statement_id):
         "outstanding_amount": str(outstanding),
         "reserved_for_payout": str(reserved),
         "available_to_pay": str(available),
+        "overpayment_amount": str(max(allocated - payable, Decimal("0"))),
         "credit_balance": str(max(-Decimal(statement.total_amount), Decimal("0"))),
         "payment_status": (
-            "not_payable" if payable == 0 else
+            "not_payable" if payable == 0 and allocated == 0 else
+            "overpaid" if allocated > payable else
             "unpaid" if allocated == 0 else
             "paid" if allocated == payable else "partially_paid"
         ),
