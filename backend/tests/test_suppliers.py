@@ -399,3 +399,83 @@ def test_supplier_document_routes_are_owned_once_by_dedicated_blueprint():
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+
+def test_supplier_beneficiary_requires_masked_destination_and_independent_verification():
+    app, (company_id, admin_id, _manager_id) = _seed_app()
+    try:
+        submitter = app.test_client()
+        reviewer = app.test_client()
+        _login(submitter, "supplier-admin@example.test", company_id)
+        _login(reviewer, "supplier-manager@example.test", company_id)
+
+        created = submitter.post("/api/suppliers", json=_supplier_payload())
+        assert created.status_code == 201
+        supplier_id = created.json["item"]["id"]
+        with app.app_context():
+            db.session.add(
+                SupplierDocument(
+                    company_id=UUID(company_id),
+                    supplier_id=UUID(supplier_id),
+                    uploaded_by_user_id=UUID(admin_id),
+                    original_filename="synthetic-licence.pdf",
+                    content_type="application/pdf",
+                    size_bytes=12,
+                    sha256="b" * 64,
+                    encrypted_content=b"synthetic-test-ciphertext",
+                    scan_status="clean",
+                    scanned_at=datetime.now(timezone.utc),
+                )
+            )
+            db.session.commit()
+
+        approved = reviewer.post(
+            f"/api/suppliers/{supplier_id}/review",
+            json={"decision": "approve", "notes": "Synthetic licence reviewed."},
+        )
+        assert approved.status_code == 200
+
+        raw_destination = submitter.post(
+            f"/api/suppliers/{supplier_id}/beneficiaries",
+            json={
+                "channel": "mobile_money",
+                "provider_name": "Synthetic Mobile Network",
+                "beneficiary_name": "Synthetic Supplier",
+                "destination_masked": "255712345678",
+                "currency": "TZS",
+            },
+        )
+        assert raw_destination.status_code == 400
+        assert "masked destination" in raw_destination.json["error"]
+
+        beneficiary = submitter.post(
+            f"/api/suppliers/{supplier_id}/beneficiaries",
+            json={
+                "channel": "bank_transfer",
+                "provider_name": "Synthetic Bank",
+                "beneficiary_name": "Synthetic Supplier",
+                "destination_masked": "Account ending 1234",
+                "currency": "TZS",
+            },
+        )
+        assert beneficiary.status_code == 201
+        beneficiary_id = beneficiary.json["item"]["id"]
+        assert beneficiary.json["item"]["status"] == "pending_verification"
+
+        self_verification = submitter.post(
+            f"/api/supplier-beneficiaries/{beneficiary_id}/verify",
+            json={},
+        )
+        assert self_verification.status_code == 403
+
+        verified = reviewer.post(
+            f"/api/supplier-beneficiaries/{beneficiary_id}/verify",
+            json={},
+        )
+        assert verified.status_code == 200
+        assert verified.json["item"]["status"] == "verified"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
