@@ -1775,3 +1775,58 @@ class SupplierPaymentAllocation(db.Model):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class SupplierPayoutAllocation(db.Model):
+    """Temporary reservation of a payable source for a pending payout instruction."""
+
+    __tablename__ = "supplier_payout_allocations"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "company_id", "id", name="uq_supplier_payout_allocations_company_id"
+        ),
+        db.UniqueConstraint(
+            "company_id", "payout_id", "invoice_id",
+            name="uq_supplier_payout_allocation_invoice",
+        ),
+        db.UniqueConstraint(
+            "company_id", "payout_id", "statement_id",
+            name="uq_supplier_payout_allocation_statement",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "payout_id"],
+            ["supplier_payout_instructions.company_id", "supplier_payout_instructions.id"],
+            ondelete="NO ACTION", name="fk_supplier_payout_allocations_payout",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "invoice_id"],
+            ["supplier_invoices.company_id", "supplier_invoices.id"],
+            ondelete="NO ACTION", name="fk_supplier_payout_allocations_invoice",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "statement_id"],
+            ["consignment_settlement_statements.company_id",
+             "consignment_settlement_statements.id"],
+            ondelete="NO ACTION", name="fk_supplier_payout_allocations_statement",
+        ),
+        CheckConstraint("amount > 0", name="supplier_payout_allocation_positive"),
+        CheckConstraint(
+            "(invoice_id IS NOT NULL AND statement_id IS NULL) OR "
+            "(invoice_id IS NULL AND statement_id IS NOT NULL)",
+            name="supplier_payout_allocation_one_source",
+        ),
+        db.Index("ix_supplier_payout_allocations_company_invoice",
+                 "company_id", "invoice_id"),
+        db.Index("ix_supplier_payout_allocations_company_statement",
+                 "company_id", "statement_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payout_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    statement_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
