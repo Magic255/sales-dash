@@ -1585,3 +1585,91 @@ class ConsignmentSupplierPaymentAllocation(db.Model):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class SupplierBeneficiary(db.Model):
+    """Company-owned supplier bank or mobile-money destination; sensitive data is not stored."""
+    __tablename__ = "supplier_beneficiaries"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_beneficiaries_company_id"),
+        db.ForeignKeyConstraint(
+            ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION", name="fk_supplier_beneficiaries_supplier",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "created_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_supplier_beneficiaries_creator",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "verified_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_supplier_beneficiaries_verifier",
+        ),
+        CheckConstraint("channel IN ('bank_transfer', 'mobile_money')", name="supplier_beneficiary_channel"),
+        CheckConstraint("status IN ('pending_verification', 'verified', 'inactive')", name="supplier_beneficiary_status"),
+        CheckConstraint("verified_by_user_id IS NULL OR verified_by_user_id <> created_by_user_id", name="supplier_beneficiary_no_self_verify"),
+        CheckConstraint("length(trim(provider_name)) > 0 AND length(trim(beneficiary_name)) > 0", name="supplier_beneficiary_names"),
+        CheckConstraint("length(trim(destination_masked)) > 0", name="supplier_beneficiary_masked_destination"),
+        db.Index("ix_supplier_beneficiaries_company_supplier", "company_id", "supplier_id"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    supplier_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    channel: Mapped[str] = mapped_column(String(24), nullable=False)
+    provider_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    beneficiary_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    destination_masked: Mapped[str] = mapped_column(String(160), nullable=False)
+    destination_token: Mapped[str | None] = mapped_column(String(255))
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="TZS", server_default="TZS")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending_verification", server_default="pending_verification")
+    created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    verified_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class SupplierPayoutInstruction(db.Model):
+    """Maker-checker payout request; simulation is explicitly not a real transfer."""
+    __tablename__ = "supplier_payout_instructions"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_payouts_company_id"),
+        db.UniqueConstraint("company_id", "idempotency_key", name="uq_supplier_payout_idempotency"),
+        db.ForeignKeyConstraint(
+            ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION", name="fk_supplier_payouts_supplier",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "beneficiary_id"], ["supplier_beneficiaries.company_id", "supplier_beneficiaries.id"],
+            ondelete="NO ACTION", name="fk_supplier_payouts_beneficiary",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "created_by_user_id"], ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_supplier_payouts_creator",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "approved_by_user_id"], ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_supplier_payouts_approver",
+        ),
+        CheckConstraint("amount > 0", name="supplier_payout_amount_positive"),
+        CheckConstraint("status IN ('pending_approval', 'approved', 'simulated_success', 'cancelled')", name="supplier_payout_status"),
+        CheckConstraint("currency = upper(currency) AND length(currency) = 3", name="supplier_payout_currency"),
+        CheckConstraint("approved_by_user_id IS NULL OR approved_by_user_id <> created_by_user_id", name="supplier_payout_no_self_approval"),
+        CheckConstraint("(status IN ('pending_approval', 'cancelled') AND approved_by_user_id IS NULL) OR (status IN ('approved', 'simulated_success') AND approved_by_user_id IS NOT NULL)", name="supplier_payout_approval_consistent"),
+        db.Index("ix_supplier_payouts_company_supplier_date", "company_id", "supplier_id", "created_at"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    supplier_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    beneficiary_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    purpose_reference: Mapped[str] = mapped_column(String(160), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending_approval", server_default="pending_approval")
+    created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    approved_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    provider_transaction_id: Mapped[str | None] = mapped_column(String(160))
+    simulated: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
