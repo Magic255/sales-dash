@@ -360,7 +360,7 @@ def test_cancelling_pending_payout_releases_reserved_statement_balance():
                 beneficiary_name="Payment Supplier", destination_masked="***5678",
                 currency="TZS", status="verified",
                 created_by_user_id=manager.user_id,
-                verified_by_user_id=admin.user_id, verified_at=db.func.now(),
+                verified_by_user_id=admin.user_id, verified_at=datetime.now(timezone.utc),
             )
             db.session.add(beneficiary)
             db.session.commit()
