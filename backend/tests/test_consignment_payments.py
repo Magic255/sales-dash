@@ -66,7 +66,7 @@ def _client():
 
 
 def test_partial_payment_and_overpayment_guard():
-    app, client, (company_id, agreement_id, statement_id) = _client()
+    app, client, (_company_id, agreement_id, statement_id) = _client()
     try:
         first = client.post(f"/api/consignment-agreements/{agreement_id}/payments", json={
             "payment_reference": "PAY-001", "payment_date": date.today().isoformat(),
