@@ -205,3 +205,49 @@ statement total. Approval is not payment. This workflow does not create a
 payable, post a general-ledger entry, transfer funds, or mark a supplier as
 paid. Reconcile and authorize payment through the retailer's separate finance
 controls.
+
+
+## Consignment supplier payments and reconciliation
+
+Record a payment already made at
+`POST /api/consignment-agreements/{agreement_id}/payments`. The payment
+reference is unique for the supplier within the company. A payment has a date,
+method, currency inherited from the agreement, positive amount, optional
+evidence reference and notes, and one or more statement allocations.
+
+```json
+{
+  "payment_reference": "BANK-TRANSFER-2026-001",
+  "payment_date": "2026-11-30",
+  "payment_method": "bank_transfer",
+  "amount": "15000.00",
+  "evidence_reference": "bank advice ref / secure document reference",
+  "allocations": [
+    {"statement_id": "00000000-0000-4000-8000-000000000001", "amount": "10000.00"},
+    {"statement_id": "00000000-0000-4000-8000-000000000002", "amount": "5000.00"}
+  ]
+}
+```
+
+Every allocation must target an approved, positive-value statement for the same
+agreement and currency. The payment amount must equal the sum of allocations.
+The API locks the agreement and statement rows while checking balances, and
+rejects over-allocation. Partial payments and one payment allocated across
+several statements are supported. Retrieve the agreement's payment history
+with `GET /api/consignment-agreements/{agreement_id}/payments`, and retrieve
+a statement's reconciliation with
+`GET /api/consignment-settlements/{statement_id}/balance`.
+
+Negative approved statements are credit adjustments, not cash-payable
+documents. They are reported as credit balances and are not accepted as
+payment allocations; applying credits to later positive statements is a
+separate reconciliation action. A zero or negative statement therefore has
+no cash payment status. Payment records and allocations are immutable to the
+application runtime and protected by forced tenant row-level security and
+same-company foreign keys.
+
+This endpoint records evidence of a payment that has already occurred. It
+does not authorize a payment, connect to a bank or mobile-money provider,
+initiate a transfer, or verify external settlement with a financial
+institution. Evidence references are metadata only; no attachment is uploaded
+or stored by this endpoint.
