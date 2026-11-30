@@ -22,6 +22,7 @@ from .models import (
     SupplierPayoutInstruction,
 )
 from .permissions import company_permission_required
+from .supplier_balances import consignment_net_payables
 
 consignment_payments_bp = Blueprint("consignment_payments", __name__, url_prefix="/api")
 
@@ -185,8 +186,9 @@ def record_consignment_payment(user, agreement_id):
         statement_map = {item.id: item for item in statements}
         if any(item.status != "approved" for item in statements):
             raise ValueError("Payments can only be allocated to approved statements.")
-        if any(item.total_amount <= 0 for item in statements):
-            raise ValueError("Negative or zero statements are credit adjustments, not cash-payable statements.")
+        net_payables, _, _ = consignment_net_payables(company_id, agreement.supplier_id)
+        if any(net_payables.get(item.id, Decimal(item.total_amount)) <= 0 for item in statements):
+            raise ValueError("Negative or credit-adjusted statements are not cash-payable.")
         if any(item.currency != agreement.currency for item in statements):
             raise ValueError("Statement currency does not match the agreement.")
         if sum((value for _, value in parsed), Decimal("0")) != amount:
@@ -207,9 +209,11 @@ def record_consignment_payment(user, agreement_id):
         reserved = {key: Decimal(str(value)) for key, value in reserved_rows}
         for statement_id, allocation_amount in parsed:
             statement = statement_map[statement_id]
+            payable = net_payables.get(
+                statement_id, max(Decimal(statement.total_amount), Decimal("0"))
+            )
             outstanding = (
-                Decimal(statement.total_amount)
-                - balances.get(statement_id, Decimal("0"))
+                payable - balances.get(statement_id, Decimal("0"))
                 - reserved.get(statement_id, Decimal("0"))
             )
             if allocation_amount > outstanding:
