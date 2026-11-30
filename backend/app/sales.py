@@ -744,8 +744,10 @@ def list_stock_batches(_user, product_id):
         return jsonify({"error": "Product not found."}), 404
     if not product.track_inventory:
         return jsonify({"error": "Inventory tracking is not enabled for this product."}), 409
+    company = db.session.get(Company, company_id)
+    warning_days = company.expiry_warning_days if company else 30
     items = []
-    for row in _batch_balances(company_id, product_id):
+    for row in _batch_balances(company_id, product_id, warning_days):
         batch = row["batch"]
         items.append({
             "id": str(batch.id),
