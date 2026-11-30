@@ -1,6 +1,7 @@
 name: SALES DASH checks
 
 on:
+  # Run the full validation suite on the supplier payment feature branch.
   push:
     branches: ["main", "feature/supplier-beneficiaries-payout-approval-v3"]
   pull_request:
