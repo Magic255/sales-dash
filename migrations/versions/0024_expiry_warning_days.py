@@ -4,6 +4,7 @@ Revision ID: 0024_expiry_warning_days
 Revises: 0023_expiry_alerts
 """
 
+# ruff: noqa: I001
 from alembic import op
 import sqlalchemy as sa
 
