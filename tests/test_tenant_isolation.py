@@ -271,6 +271,7 @@ def test_expiry_worker_can_dispatch_companies_but_only_read_selected_tenant_inve
             track_inventory=True,
         )
         db.session.add_all([product_a, product_b])
+        db.session.flush()
         user_a_id, user_b_id = user_a.id, user_b.id
         company_a_id, company_b_id = company_a.id, company_b.id
         product_a_id, product_b_id = product_a.id, product_b.id
