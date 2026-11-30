@@ -596,7 +596,7 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
             f"/api/suppliers/{supplier_id}/consignment-agreements",
             json={
                 "agreement_reference": "CONSIGN-SETTLE-001",
-                "effective_from": date.today().isoformat(),
+                "effective_from": (date.today() - timedelta(days=1)).isoformat(),
                 "currency": "TZS",
             },
         )
@@ -644,7 +644,7 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
                 salesperson_user_id=actor.id,
                 created_by_user_id=actor.id,
                 status="completed",
-                sale_date=date.today(),
+                sale_date=date.today() - timedelta(days=1),
                 currency="TZS",
                 subtotal="40.00",
                 total_amount="40.00",
@@ -685,20 +685,55 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
             ])
             db.session.commit()
 
-        period = date.today().isoformat()
+        prior_period = (date.today() - timedelta(days=1)).isoformat()
         created = client.post(
+            f"/api/consignment-agreements/{agreement['id']}/settlements",
+            json={"period_start": prior_period, "period_end": prior_period},
+        )
+        assert created.status_code == 201
+        prior_statement = created.json["item"]
+        assert prior_statement["status"] == "draft"
+        assert prior_statement["currency"] == "TZS"
+        assert prior_statement["total_amount"] == "20.00"
+        assert prior_statement["lines"][0]["sold_quantity"] == "2.000"
+        assert prior_statement["lines"][0]["net_sold_quantity"] == "2.000"
+        assert prior_statement["lines"][0]["voided_quantity"] == "0.000"
+
+        # A later void must become a negative adjustment in the later period,
+        # without rewriting the already-created prior-period snapshot.
+        with app.app_context():
+            actor = db.session.query(User).filter_by(
+                email="po-admin@example.test"
+            ).one()
+            product = db.session.query(Product).filter_by(id=UUID(product_id)).one()
+            batch = db.session.query(StockBatch).filter_by(
+                batch_code="BATCH-SETTLE-001"
+            ).one()
+            sale = db.session.query(Sale).filter_by(
+                sale_number="SALE-CONSIGN-COMPLETE"
+            ).one()
+            sale.status = "void"
+            db.session.add(StockMovement(
+                company_id=UUID(company_id), product_id=product.id, batch_id=batch.id,
+                actor_user_id=actor.id, movement_type="returned", quantity="2.000",
+                reason="Synthetic late void reversal",
+                reference=sale.sale_number,
+            ))
+            db.session.commit()
+
+        period = date.today().isoformat()
+        adjustment = client.post(
             f"/api/consignment-agreements/{agreement['id']}/settlements",
             json={"period_start": period, "period_end": period},
         )
-        assert created.status_code == 201
-        statement = created.json["item"]
+        assert adjustment.status_code == 201
+        statement = adjustment.json["item"]
         assert statement["status"] == "draft"
-        assert statement["currency"] == "TZS"
-        assert statement["total_amount"] == "20.00"
-        assert statement["lines"][0]["sold_quantity"] == "3.000"
-        assert statement["lines"][0]["net_sold_quantity"] == "2.000"
-        assert statement["lines"][0]["voided_quantity"] == "1.000"
-        assert statement["lines"][0]["unit_cost"] == "10.00"
+        assert statement["total_amount"] == "-20.00"
+        assert statement["lines"][0]["sold_quantity"] == "1.000"
+        assert statement["lines"][0]["voided_quantity"] == "3.000"
+        assert statement["lines"][0]["net_sold_quantity"] == "-2.000"
+        assert statement["lines"][0]["line_total"] == "-20.00"
 
         duplicate_period = client.post(
             f"/api/consignment-agreements/{agreement['id']}/settlements",
@@ -712,7 +747,7 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
         )
         assert approved.status_code == 200
         assert approved.json["item"]["status"] == "approved"
-        assert approved.json["item"]["total_amount"] == "20.00"
+        assert approved.json["item"]["total_amount"] == "-20.00"
         assert approved.json["item"]["approved_by_user_id"] is not None
     finally:
         with app.app_context():
