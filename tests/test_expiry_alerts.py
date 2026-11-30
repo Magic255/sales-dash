@@ -2,9 +2,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import func, select
-
 from argon2 import PasswordHasher
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import create_app
