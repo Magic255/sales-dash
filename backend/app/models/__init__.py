@@ -1556,6 +1556,7 @@ class ConsignmentSupplierPaymentAllocation(db.Model):
 
     __tablename__ = "consignment_supplier_payment_allocations"
     __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_consignment_supplier_payment_allocations_company_id"),
         db.UniqueConstraint(
             "company_id", "payment_id", "statement_id",
             name="uq_consignment_payment_allocation_statement",
