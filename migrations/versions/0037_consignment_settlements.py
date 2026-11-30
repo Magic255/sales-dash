@@ -59,8 +59,6 @@ def upgrade():
                            name="consignment_settlement_status_supported"),
         sa.CheckConstraint("period_end >= period_start",
                            name="consignment_settlement_period_valid"),
-        sa.CheckConstraint("total_amount >= 0",
-                           name="consignment_settlement_total_nonnegative"),
         sa.ForeignKeyConstraint(
             ["company_id", "agreement_id"],
             ["supplier_consignment_agreements.company_id",
@@ -113,8 +111,8 @@ def upgrade():
             name="consignment_settlement_quantities_nonnegative",
         ),
         sa.CheckConstraint(
-            "unit_cost >= 0 AND line_total >= 0",
-            name="consignment_settlement_amounts_nonnegative",
+            "unit_cost >= 0",
+            name="consignment_settlement_unit_cost_nonnegative",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "statement_id"],
@@ -162,8 +160,11 @@ def upgrade():
             )
         """)
     op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON consignment_settlement_statements "
-        "TO sales_dash_app"
+        "GRANT SELECT, INSERT ON consignment_settlement_statements TO sales_dash_app"
+    )
+    op.execute(
+        "GRANT UPDATE (status, approved_by_user_id, approved_at) "
+        "ON consignment_settlement_statements TO sales_dash_app"
     )
     op.execute(
         "GRANT SELECT, INSERT ON consignment_settlement_lines TO sales_dash_app"
