@@ -284,6 +284,7 @@
         <section class="module-panel" data-workspace-panel="inventory" hidden>
           <h3>Inventory control</h3>
           <p class="panel-copy">Track stock movements. Every movement is recorded with the actor, date and reason. Stock balances are calculated from the ledger.</p>
+          <p id="inventory-expiry-window-label" class="panel-copy">Expiring within 30 days</p>
           <form id="inventory-movement-form" class="record-form">
             <label for="inventory-product">Tracked product</label><select id="inventory-product" required><option value="">Choose a tracked product</option></select>
             <label for="inventory-movement-type">Movement</label>
@@ -297,7 +298,8 @@
               <option value="adjustment_decrease" data-admin-only>Admin stock decrease adjustment</option>
             </select>
             <label for="inventory-batch-code">Batch code (required for stock receipts, returns and increases)</label><input id="inventory-batch-code" maxlength="80" placeholder="Supplier batch / lot number">
-            <label for="inventory-expiry-date">Expiry date (optional)</label><input id="inventory-expiry-date" type="date">
+            <label for="inventory-expiry-date">This batch's expiry date (optional for non-expiring products)</label><input id="inventory-expiry-date" type="date">
+            <p class="panel-copy">Enter the date printed for this specific batch. Different batches of the same product can have different expiry dates.</p>
             <label for="inventory-quantity">Quantity</label><input id="inventory-quantity" type="number" min="0.001" step="0.001" required>
             <label for="inventory-reason">Reason</label><textarea id="inventory-reason" maxlength="1000" rows="2" required></textarea>
             <label for="inventory-reference">Reference (optional)</label><input id="inventory-reference" maxlength="120">
