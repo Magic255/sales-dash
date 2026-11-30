@@ -2119,7 +2119,7 @@ function renderSupplierPaymentObligations() {
   const invoices = (supplierPaymentObligations.items.supplier_invoices || []).map((item) => ({
     source_type: "invoice", source_id: item.invoice_id,
     label: "Invoice · " + item.invoice_reference,
-    currency: item.currency, outstanding: item.outstanding,
+    currency: item.currency, outstanding: item.available_to_pay ?? item.outstanding,
   }));
   const statements = (supplierPaymentObligations.items.consignment_statements || []).map((item) => ({
     source_type: "statement", source_id: item.statement_id,
