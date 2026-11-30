@@ -10,7 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from .audit import record_audit_event
 from .auth import login_required
 from .extensions import db
-from .models import (\n    ConsignmentSettlementStatement, ConsignmentSupplierPaymentAllocation,\n    SupplierConsignmentAgreement,\n    Supplier, SupplierBeneficiary, SupplierCreditNote, SupplierInvoice,\n    SupplierPayoutInstruction,\n)
+from .models import (
+    ConsignmentSettlementStatement, ConsignmentSupplierPaymentAllocation,
+    SupplierConsignmentAgreement, Supplier, SupplierBeneficiary,
+    SupplierCreditNote, SupplierInvoice, SupplierPayoutInstruction,
+)
 from .payment_providers import PayoutRequest, get_payment_provider
 from .permissions import company_permission_required
 
