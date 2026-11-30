@@ -1673,3 +1673,105 @@ class SupplierPayoutInstruction(db.Model):
     provider_transaction_id: Mapped[str | None] = mapped_column(String(160))
     simulated: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class SupplierPayment(db.Model):
+    """Record an actual supplier payment entered by an authorised company user."""
+
+    __tablename__ = "supplier_payments"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_payments_company_id"),
+        db.UniqueConstraint(
+            "company_id", "supplier_id", "payment_reference",
+            name="uq_supplier_payment_reference",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION", name="fk_supplier_payments_supplier_same_company",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "created_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_supplier_payments_creator_membership",
+        ),
+        CheckConstraint("amount > 0", name="supplier_payment_amount_positive"),
+        CheckConstraint("length(trim(payment_reference)) > 0",
+                        name="supplier_payment_reference_not_empty"),
+        CheckConstraint("length(trim(payment_method)) > 0",
+                        name="supplier_payment_method_not_empty"),
+        CheckConstraint("currency = upper(currency) AND length(currency) = 3",
+                        name="supplier_payment_currency_iso"),
+        db.Index("ix_supplier_payments_company_supplier_date",
+                 "company_id", "supplier_id", "payment_date"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    supplier_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payment_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    payment_date: Mapped[date] = mapped_column(Date, nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(40), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    evidence_reference: Mapped[str | None] = mapped_column(String(500))
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class SupplierPaymentAllocation(db.Model):
+    """Immutable allocation to exactly one invoice or consignment statement."""
+
+    __tablename__ = "supplier_payment_allocations"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "company_id", "id", name="uq_supplier_payment_allocations_company_id"
+        ),
+        db.UniqueConstraint(
+            "company_id", "payment_id", "invoice_id",
+            name="uq_supplier_payment_allocation_invoice",
+        ),
+        db.UniqueConstraint(
+            "company_id", "payment_id", "statement_id",
+            name="uq_supplier_payment_allocation_statement",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "payment_id"],
+            ["supplier_payments.company_id", "supplier_payments.id"],
+            ondelete="NO ACTION", name="fk_supplier_payment_allocations_payment",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "invoice_id"],
+            ["supplier_invoices.company_id", "supplier_invoices.id"],
+            ondelete="NO ACTION", name="fk_supplier_payment_allocations_invoice",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "statement_id"],
+            ["consignment_settlement_statements.company_id",
+             "consignment_settlement_statements.id"],
+            ondelete="NO ACTION", name="fk_supplier_payment_allocations_statement",
+        ),
+        CheckConstraint("amount > 0", name="supplier_payment_allocation_positive"),
+        CheckConstraint(
+            "(invoice_id IS NOT NULL AND statement_id IS NULL) OR "
+            "(invoice_id IS NULL AND statement_id IS NOT NULL)",
+            name="supplier_payment_allocation_one_source",
+        ),
+        db.Index("ix_supplier_payment_allocations_company_invoice",
+                 "company_id", "invoice_id"),
+        db.Index("ix_supplier_payment_allocations_company_statement",
+                 "company_id", "statement_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payment_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    statement_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
