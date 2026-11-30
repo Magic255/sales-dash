@@ -597,7 +597,7 @@ def supplier_obligations(_user, supplier_id):
             "Matched supplier invoices are shown net of recorded credit notes and recorded supplier payment allocations.",
             "Consignment balances include both legacy consignment payment allocations and unified supplier payment allocations.",
             "Simulated supplier payouts are not payments and do not reduce either balance.",
-            "Negative consignment statements are credit adjustments and are excluded from cash-payable balances.",
+            "Negative approved consignment statements offset later positive statements in the same agreement and currency; unused credits are reported separately.",
         ],
     })
 
