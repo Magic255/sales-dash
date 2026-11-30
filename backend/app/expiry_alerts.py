@@ -2,6 +2,7 @@
 from collections import Counter
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
@@ -176,17 +177,20 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                     message = message[:500]
                     dedupe_key = f"expiry-digest:{today.isoformat()}"
                     for recipient_user_id in recipients:
-                        session.add(AppNotification(
-                            company_id=company_id,
-                            recipient_user_id=recipient_user_id,
-                            dedupe_key=dedupe_key,
-                            notification_type="inventory_expiry_digest",
-                            title=(
-                                f"Stock expiry: {counts['expired']} expired, "
-                                f"{counts['expiring_soon']} nearing expiry"
-                            )[:160],
-                            message=message,
-                        ))
+                        session.execute(
+                            AppNotification.__table__.insert().values(
+                                id=uuid4(),
+                                company_id=company_id,
+                                recipient_user_id=recipient_user_id,
+                                dedupe_key=dedupe_key,
+                                notification_type="inventory_expiry_digest",
+                                title=(
+                                    f"Stock expiry: {counts['expired']} expired, "
+                                    f"{counts['expiring_soon']} nearing expiry"
+                                )[:160],
+                                message=message,
+                            )
+                        )
                     digests += len(recipients)
                     transitions += len(events)
             processed_companies += 1
