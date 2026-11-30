@@ -174,6 +174,14 @@ def create_purchase_order(user):
                 raise ValueError("Purchase order currency must match every product currency.")
             if product.category_key not in (supplier.authorised_categories or []):
                 raise ValueError("Supplier is not authorised for one or more product categories.")
+            if not product.market_country:
+                raise ValueError(
+                    "Set the product's destination market before creating a purchase order."
+                )
+            if product.market_country not in (supplier.authorised_territories or []):
+                raise ValueError(
+                    "Supplier is not authorised to supply the product's destination market."
+                )
             quantity = _quantity(raw.get("ordered_quantity"), "ordered quantity", 3)
             unit_cost = _quantity(raw.get("unit_cost"), "unit cost", 2, allow_zero=True)
             parsed.append((product, quantity, unit_cost))
@@ -278,6 +286,14 @@ def receive_purchase_order(user, purchase_order_id):
                 raise ValueError("The ordered product is unavailable for inventory receiving.")
             if product.category_key not in (supplier.authorised_categories or []):
                 raise ValueError("Supplier authorisation no longer covers this product category.")
+            if not product.market_country:
+                raise ValueError(
+                    "Set the product's destination market before receiving this purchase order."
+                )
+            if product.market_country not in (supplier.authorised_territories or []):
+                raise ValueError(
+                    "Supplier is no longer authorised to supply the product's destination market."
+                )
             batch_code = _text(raw, "batch_code", 80, required=True)
             serial_reference = _text(raw, "serial_reference", 160)
             serial_reference = serial_reference.upper() if serial_reference else None
@@ -305,11 +321,6 @@ def receive_purchase_order(user, purchase_order_id):
                 raise ValueError(
                     "Country of origin must be a two-letter ISO country code."
                 )
-            authorised_origins = {
-                str(value).lower() for value in (supplier.authorised_territories or [])
-            }
-            if origin.lower() not in authorised_origins:
-                raise ValueError("Supplier is not authorised for this country of origin.")
             expiry_raw = raw.get("expiry_date")
             if expiry_raw in (None, ""):
                 expiry = None
