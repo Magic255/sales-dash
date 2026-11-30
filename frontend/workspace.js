@@ -2124,7 +2124,7 @@ function renderSupplierPaymentObligations() {
   const statements = (supplierPaymentObligations.items.consignment_statements || []).map((item) => ({
     source_type: "statement", source_id: item.statement_id,
     label: "Consignment · " + item.period_start + " – " + item.period_end,
-    currency: item.currency, outstanding: item.outstanding,
+    currency: item.currency, outstanding: item.available_to_pay ?? item.outstanding,
   }));
   const openItems = [...invoices, ...statements].filter(
     (item) => item.currency === currency && Number(item.outstanding) > 0
