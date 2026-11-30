@@ -55,18 +55,22 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                     {"company_id": str(company_id)},
                 )
 
-            products = session.scalars(
-                select(Product).where(
+            products = session.execute(
+                select(Product.id, Product.name, Product.sku, Product.is_active)
+                .where(
                     Product.company_id == company_id,
                     Product.track_inventory.is_(True),
                 ).order_by(Product.id)
             ).all()
             events = []
-            for product in products:
-                batches = session.scalars(
-                    select(StockBatch).where(
+            for product_id, product_name, product_sku, product_active in products:
+                batches = session.execute(
+                    select(
+                        StockBatch.id, StockBatch.product_id,
+                        StockBatch.batch_code, StockBatch.expiry_date,
+                    ).where(
                         StockBatch.company_id == company_id,
-                        StockBatch.product_id == product.id,
+                        StockBatch.product_id == product_id,
                     ).order_by(StockBatch.id)
                 ).all()
                 if not batches:
@@ -80,7 +84,7 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                     )
                     .where(
                         StockMovement.company_id == company_id,
-                        StockMovement.product_id == product.id,
+                        StockMovement.product_id == product_id,
                         StockMovement.batch_id.in_(batch_ids),
                     )
                     .group_by(
@@ -100,15 +104,16 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                         on_hand[batch_id] -= quantity
 
                 for batch in batches:
-                    quantity = max(on_hand[batch.id], Decimal("0.000"))
+                    batch_id, _batch_product_id, batch_code, expiry_date = batch
+                    quantity = max(on_hand[batch_id], Decimal("0.000"))
                     if (
-                        not company_active or not product.is_active
-                        or batch.expiry_date is None or quantity <= 0
+                        not company_active or not product_active
+                        or expiry_date is None or quantity <= 0
                     ):
                         current_state = "inactive"
-                    elif batch.expiry_date < today:
+                    elif expiry_date < today:
                         current_state = "expired"
-                    elif batch.expiry_date <= today + timedelta(
+                    elif expiry_date <= today + timedelta(
                         days=max(1, min(int(warning_days), 180))
                     ):
                         current_state = "expiring_soon"
@@ -116,13 +121,13 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                         current_state = "available"
 
                     state = session.get(
-                        InventoryExpiryAlertState, (company_id, batch.id)
+                        InventoryExpiryAlertState, (company_id, batch_id)
                     )
                     previous_state = state.alert_state if state else None
                     if state is None:
                         state = InventoryExpiryAlertState(
                             company_id=company_id,
-                            batch_id=batch.id,
+                            batch_id=batch_id,
                             alert_state=current_state,
                         )
                         session.add(state)
@@ -134,15 +139,17 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                         and current_state != previous_state
                     ):
                         events.append({
-                            "product": product,
-                            "batch": batch,
+                            "product_name": product_name,
+                            "product_sku": product_sku,
+                            "batch_code": batch_code,
+                            "expiry_date": expiry_date,
                             "quantity": quantity,
                             "state": current_state,
                         })
 
             if events:
                 recipients = session.scalars(
-                    select(CompanyMembership).where(
+                    select(CompanyMembership.user_id).where(
                         CompanyMembership.company_id == company_id,
                         CompanyMembership.role.in_({"admin", "manager"}),
                         CompanyMembership.status == "active",
@@ -152,14 +159,13 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                     counts = Counter(event["state"] for event in events)
                     details = []
                     for event in events[:4]:
-                        batch = event["batch"]
                         state_label = (
                             "EXPIRED" if event["state"] == "expired"
                             else "expiring soon"
                         )
                         details.append(
-                            f"{event['product'].sku} / {batch.batch_code}: "
-                            f"{state_label}, {batch.expiry_date.isoformat()}, "
+                            f"{event['product_sku']} / {event['batch_code']}: "
+                            f"{state_label}, {event['expiry_date'].isoformat()}, "
                             f"{event['quantity']} units"
                         )
                     extra = max(0, len(events) - len(details))
@@ -171,10 +177,10 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
                         message += f"; and {extra} more. Open Inventory to review."
                     message = message[:500]
                     dedupe_key = f"expiry-digest:{today.isoformat()}"
-                    for recipient in recipients:
+                    for recipient_user_id in recipients:
                         session.add(AppNotification(
                             company_id=company_id,
-                            recipient_user_id=recipient.user_id,
+                            recipient_user_id=recipient_user_id,
                             dedupe_key=dedupe_key,
                             notification_type="inventory_expiry_digest",
                             title=(
