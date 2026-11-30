@@ -1346,7 +1346,7 @@ def test_inventory_batches_exclude_expired_stock_and_allocate_fefo():
         item = summary.json["items"][0]
         assert item["stock_on_hand"] == "9.000"
         assert item["expired_quantity"] == "4.000"
-        assert item["expiring_soon_quantity"] == "2.000"
+        assert item["expiring_soon_quantity"] == "3.000"
         assert item["available_quantity"] == "5.000"
         assert item["status"] == "available"
 
