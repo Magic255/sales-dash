@@ -173,14 +173,28 @@ def downgrade():
         "REVOKE SELECT, INSERT, UPDATE ON inventory_expiry_alert_states "
         "FROM sales_dash_expiry_worker"
     )
-    for table in (
-        "companies", "products", "stock_batches",
-        "stock_movements", "company_memberships",
-    ):
-        op.execute(
-            f"REVOKE SELECT ON {table} FROM sales_dash_expiry_worker"
-        )
+    op.execute(
+        "REVOKE SELECT (id, expiry_warning_days, is_active) "
+        "ON companies FROM sales_dash_expiry_worker"
+    )
+    op.execute(
+        "REVOKE SELECT (company_id, id, name, sku, is_active, track_inventory) "
+        "ON products FROM sales_dash_expiry_worker"
+    )
+    op.execute(
+        "REVOKE SELECT (company_id, id, product_id, batch_code, expiry_date) "
+        "ON stock_batches FROM sales_dash_expiry_worker"
+    )
+    op.execute(
+        "REVOKE SELECT (company_id, product_id, batch_id, movement_type, quantity) "
+        "ON stock_movements FROM sales_dash_expiry_worker"
+    )
+    op.execute(
+        "REVOKE SELECT (company_id, user_id, role, status) "
+        "ON company_memberships FROM sales_dash_expiry_worker"
+    )
     op.execute("REVOKE USAGE ON SCHEMA public FROM sales_dash_expiry_worker")
+    op.execute("ALTER ROLE sales_dash_expiry_worker NOLOGIN")
     op.drop_constraint(
         "notification_type_is_supported", "app_notifications", type_="check"
     )
