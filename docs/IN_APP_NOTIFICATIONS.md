@@ -44,7 +44,7 @@ After applying migrations through 0025, run the operator command from a trusted
 environment with `ADMIN_DATABASE_URL` set:
 
 ```bash
-flask --app backend.run provision-expiry-worker
+flask --app backend/run.py provision-expiry-worker
 ```
 
 Choose a unique password of at least 32 characters. Store a PostgreSQL
