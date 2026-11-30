@@ -55,13 +55,11 @@ def _client():
         db.session.commit()
         ids = (str(company.id), str(agreement.id), str(statement.id))
     client = app.test_client()
-    login = client.post("/api/auth/login", json={
-        "email": "pay-admin@example.test", "password": "not-used",
-    })
     # Set an authenticated test session with a real company membership.
     with client.session_transaction() as sess:
         sess["user_id"] = str(user.id)
         sess["company_id"] = ids[0]
+        sess["auth_version"] = 1
     return app, client, ids
 
 
@@ -99,7 +97,6 @@ def test_payment_rejects_draft_and_negative_credit_statements():
     app, client, (company_id, agreement_id, statement_id) = _client()
     try:
         with app.app_context():
-            statement = db.session.get(ConsignmentSettlementStatement, uuid4()) 
             statement = db.session.query(ConsignmentSettlementStatement).one()
             statement.status = "draft"
             db.session.commit()
