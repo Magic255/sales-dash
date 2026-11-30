@@ -174,7 +174,7 @@ class AuditLog(db.Model):
             "'supplier_rejected', 'supplier_re_review_required', "
             "'supplier_document_uploaded', 'supplier_document_rejected', "
             "'supplier_document_downloaded', 'purchase_order_created', 'consignment_agreement_created', "
-            "'consignment_agreement_closed', 'consignment_settlement_statement_created', 'consignment_settlement_statement_approved', 'purchase_order_receipt_recorded', 'supplier_invoice_recorded', 'supplier_invoice_matched', 'supplier_credit_note_recorded', 'expense_created', 'expense_voided')",
+            "'consignment_agreement_closed', 'consignment_settlement_statement_created', 'consignment_settlement_statement_approved', 'consignment_supplier_payment_recorded', 'purchase_order_receipt_recorded', 'supplier_invoice_recorded', 'supplier_invoice_matched', 'supplier_credit_note_recorded', 'expense_created', 'expense_voided')",
             name="event_type_is_supported",
         ),
         db.Index("ix_audit_logs_company_time", "company_id", "occurred_at"),
@@ -1495,3 +1495,93 @@ class SupplierCreditNoteLine(db.Model):
     invoice_line_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     quantity: Mapped[Decimal] = mapped_column(db.Numeric(12, 3), nullable=False)
     credit_amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+
+
+class ConsignmentSupplierPayment(db.Model):
+    """Immutable record of a supplier payment already made, with statement allocations."""
+
+    __tablename__ = "consignment_supplier_payments"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_consignment_supplier_payments_company_id"),
+        db.UniqueConstraint(
+            "company_id", "supplier_id", "payment_reference",
+            name="uq_consignment_supplier_payment_reference",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "agreement_id"],
+            ["supplier_consignment_agreements.company_id", "supplier_consignment_agreements.id"],
+            ondelete="NO ACTION", name="fk_consignment_supplier_payments_agreement",
+        ),
+        db.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
+        db.ForeignKeyConstraint(
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION", name="fk_consignment_supplier_payments_supplier",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "created_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_consignment_supplier_payments_creator",
+        ),
+        CheckConstraint("amount > 0", name="consignment_supplier_payment_amount_positive"),
+        CheckConstraint("length(trim(payment_reference)) > 0",
+                        name="consignment_supplier_payment_reference_not_empty"),
+        CheckConstraint("length(currency) = 3 AND currency = upper(currency)",
+                        name="consignment_supplier_payment_currency_iso"),
+        CheckConstraint("length(trim(payment_method)) > 0",
+                        name="consignment_supplier_payment_method_not_empty"),
+        db.Index("ix_consignment_supplier_payments_company_agreement_date",
+                 "company_id", "agreement_id", "payment_date"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    agreement_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    supplier_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payment_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    payment_date: Mapped[date] = mapped_column(Date, nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(40), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    evidence_reference: Mapped[str | None] = mapped_column(String(500))
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class ConsignmentSupplierPaymentAllocation(db.Model):
+    """Immutable positive allocation from one payment to one approved statement."""
+
+    __tablename__ = "consignment_supplier_payment_allocations"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_consignment_supplier_payment_allocations_company_id"),
+        db.UniqueConstraint(
+            "company_id", "payment_id", "statement_id",
+            name="uq_consignment_payment_allocation_statement",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "payment_id"],
+            ["consignment_supplier_payments.company_id", "consignment_supplier_payments.id"],
+            ondelete="NO ACTION", name="fk_consignment_payment_allocations_payment",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "statement_id"],
+            ["consignment_settlement_statements.company_id", "consignment_settlement_statements.id"],
+            ondelete="NO ACTION", name="fk_consignment_payment_allocations_statement",
+        ),
+        db.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
+        CheckConstraint("amount > 0", name="consignment_payment_allocation_positive"),
+        db.Index("ix_consignment_payment_allocations_company_statement",
+                 "company_id", "statement_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payment_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    statement_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

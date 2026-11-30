@@ -63,6 +63,7 @@ def record_audit_event(
         "consignment_agreement_closed",
         "consignment_settlement_statement_created",
         "consignment_settlement_statement_approved",
+        "consignment_supplier_payment_recorded",
         "purchase_order_receipt_recorded",
         "supplier_invoice_recorded",
         "supplier_invoice_matched",
