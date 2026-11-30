@@ -26,6 +26,14 @@ EVENTS = (
     "'purchase_order_receipt_recorded','supplier_invoice_recorded','supplier_invoice_matched','supplier_credit_note_recorded','expense_created','expense_voided')"
 )
 
+PREVIOUS_EVENTS = (
+    EVENTS.replace(",'supplier_beneficiary_created'", "")
+    .replace(",'supplier_beneficiary_verified'", "")
+    .replace(",'supplier_payout_requested'", "")
+    .replace(",'supplier_payout_approved'", "")
+    .replace(",'supplier_payout_simulated'", "")
+)
+
 
 def _tenant_table(name, columns, constraints):
     op.create_table(
@@ -192,6 +200,9 @@ def upgrade():
 
 def downgrade():
     op.drop_constraint("event_type_is_supported", "audit_logs", type_="check")
+    op.create_check_constraint(
+        "event_type_is_supported", "audit_logs", PREVIOUS_EVENTS
+    )
     for name in ("supplier_payout_instructions", "supplier_beneficiaries"):
         op.execute(f"DROP POLICY IF EXISTS {name}_company_access ON {name}")
         op.execute(f"ALTER TABLE {name} NO FORCE ROW LEVEL SECURITY")
