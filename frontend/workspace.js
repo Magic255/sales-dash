@@ -1504,6 +1504,8 @@ async function loadCompanySettings() {
       data.item.discount_limits.salesperson_percent;
     document.querySelector("#company-settings-manager-limit").value =
       data.item.discount_limits.manager_percent;
+    document.querySelector("#company-settings-expiry-warning-days").value =
+      data.item.expiry_warning_days;
     message.textContent = "";
   } catch (error) {
     message.textContent = error.message;
@@ -1532,6 +1534,9 @@ document.querySelector("#company-settings-form").addEventListener("submit", asyn
           document.querySelector("#company-settings-salesperson-limit").value,
         manager_discount_limit:
           document.querySelector("#company-settings-manager-limit").value,
+        expiry_warning_days: Number(
+          document.querySelector("#company-settings-expiry-warning-days").value
+        ),
       }),
     });
     document.querySelector("#company-settings-name").value = data.item.name;
@@ -1539,6 +1544,8 @@ document.querySelector("#company-settings-form").addEventListener("submit", asyn
       data.item.discount_limits.salesperson_percent;
     document.querySelector("#company-settings-manager-limit").value =
       data.item.discount_limits.manager_percent;
+    document.querySelector("#company-settings-expiry-warning-days").value =
+      data.item.expiry_warning_days;
     message.textContent = "Company settings updated.";
     workspaceMessage("Company settings saved.");
   } catch (error) {
