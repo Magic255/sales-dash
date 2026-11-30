@@ -433,7 +433,35 @@ def list_supplier_payments(_user, supplier_id):
         SupplierPayment.supplier_id == supplier_id,
     ).order_by(SupplierPayment.payment_date.desc(),
                SupplierPayment.created_at.desc()).limit(200)).all()
-    return jsonify({"items": [_supplier_payment_json(row) for row in rows]})
+    items = [_supplier_payment_json(row) for row in rows]
+    legacy_rows = db.session.scalars(select(ConsignmentSupplierPayment).where(
+        ConsignmentSupplierPayment.company_id == company_id,
+        ConsignmentSupplierPayment.supplier_id == supplier_id,
+    ).order_by(ConsignmentSupplierPayment.payment_date.desc(),
+               ConsignmentSupplierPayment.created_at.desc()).limit(200)).all()
+    for payment in legacy_rows:
+        allocations = db.session.scalars(select(ConsignmentSupplierPaymentAllocation).where(
+            ConsignmentSupplierPaymentAllocation.company_id == company_id,
+            ConsignmentSupplierPaymentAllocation.payment_id == payment.id,
+        ).order_by(ConsignmentSupplierPaymentAllocation.id)).all()
+        items.append({
+            "id": str(payment.id), "supplier_id": str(payment.supplier_id),
+            "payment_reference": payment.payment_reference,
+            "payment_date": payment.payment_date.isoformat(),
+            "payment_method": payment.payment_method, "currency": payment.currency,
+            "amount": str(payment.amount), "evidence_reference": payment.evidence_reference,
+            "notes": payment.notes, "created_by_user_id": str(payment.created_by_user_id),
+            "created_at": payment.created_at.isoformat() if payment.created_at else None,
+            "legacy_consignment_entry": True,
+            "allocations": [{
+                "invoice_id": None, "statement_id": str(row.statement_id),
+                "amount": str(row.amount),
+            } for row in allocations],
+        })
+    items.sort(key=lambda row: (
+        row["payment_date"], row.get("created_at") or ""
+    ), reverse=True)
+    return jsonify({"items": items[:200]})
 
 
 @supplier_payouts_bp.post("/suppliers/<uuid:supplier_id>/payments")
