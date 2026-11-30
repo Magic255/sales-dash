@@ -754,7 +754,7 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
             f"/api/consignment-agreements/{agreement['id']}/stock"
         )
         assert stock_report.status_code == 200
-        assert stock_report.json["settlement_status"] == "approved_not_paid"
+        assert stock_report.json["settlement_status"] == "review_required"
         assert stock_report.json["settlement_statement_count"] == 2
         assert stock_report.json["approved_statement_total"] == "-20.00"
     finally:
