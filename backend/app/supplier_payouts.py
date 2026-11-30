@@ -1,7 +1,7 @@
 """Supplier beneficiary verification and offline maker-checker payouts."""
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from flask import Blueprint, jsonify, request, session
 from sqlalchemy import func, select
@@ -297,14 +297,23 @@ def supplier_obligations(_user, supplier_id):
     statement_ids = [row.id for row in statements]
     paid = {}
     if statement_ids:
-        paid_rows = db.session.execute(select(
+        old_paid = db.session.execute(select(
             ConsignmentSupplierPaymentAllocation.statement_id,
             func.coalesce(func.sum(ConsignmentSupplierPaymentAllocation.amount), 0),
         ).where(
             ConsignmentSupplierPaymentAllocation.company_id == company_id,
             ConsignmentSupplierPaymentAllocation.statement_id.in_(statement_ids),
         ).group_by(ConsignmentSupplierPaymentAllocation.statement_id)).all()
-        paid = {key: Decimal(str(value)) for key, value in paid_rows}
+        new_paid = db.session.execute(select(
+            SupplierPaymentAllocation.statement_id,
+            func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0),
+        ).where(
+            SupplierPaymentAllocation.company_id == company_id,
+            SupplierPaymentAllocation.statement_id.in_(statement_ids),
+        ).group_by(SupplierPaymentAllocation.statement_id)).all()
+        paid = {key: Decimal(str(value)) for key, value in old_paid}
+        for key, value in new_paid:
+            paid[key] = paid.get(key, Decimal("0")) + Decimal(str(value))
 
     invoice_items = []
     statement_items = []
@@ -314,15 +323,30 @@ def supplier_obligations(_user, supplier_id):
                                       "consignment_outstanding": Decimal("0")})
         totals[currency][key] += amount
 
+    invoice_paid = {}
+    if invoice_ids:
+        paid_rows = db.session.execute(select(
+            SupplierPaymentAllocation.invoice_id,
+            func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0),
+        ).where(
+            SupplierPaymentAllocation.company_id == company_id,
+            SupplierPaymentAllocation.invoice_id.in_(invoice_ids),
+        ).group_by(SupplierPaymentAllocation.invoice_id)).all()
+        invoice_paid = {key: Decimal(str(value)) for key, value in paid_rows}
+
     for row in invoices:
         credit = credits.get(row.id, Decimal("0"))
-        outstanding = max(Decimal(row.total_amount) - credit, Decimal("0"))
+        payable = max(Decimal(row.total_amount) - credit, Decimal("0"))
+        allocated = invoice_paid.get(row.id, Decimal("0"))
+        outstanding = max(payable - allocated, Decimal("0"))
         invoice_items.append({
             "invoice_id": str(row.id), "invoice_reference": row.invoice_reference,
             "invoice_date": row.invoice_date.isoformat(), "currency": row.currency,
             "invoice_total": str(row.total_amount), "credit_notes_total": str(credit),
-            "outstanding_before_payments": str(outstanding),
-            "payment_tracking": "not_yet_integrated",
+            "allocated_payments": str(allocated), "outstanding": str(outstanding),
+            "payment_status": ("not_payable" if payable == 0 else
+                               "unpaid" if allocated == 0 else
+                               "paid" if allocated == payable else "partially_paid"),
         })
         add_total(row.currency, "invoice_outstanding", outstanding)
 
