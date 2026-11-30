@@ -820,6 +820,9 @@ def record_supplier_payment(user, supplier_id):
         reserved_invoices, reserved_statements = _reserved_payout_balances(
             company_id, invoice_ids, statement_ids
         )
+        statement_net_payables, _, _ = consignment_net_payables(
+            company_id, supplier_id
+        )
         for kind, source_id, allocation_amount in parsed:
             row = sources[(kind, source_id)]
             if kind == "invoice":
