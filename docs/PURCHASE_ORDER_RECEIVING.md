@@ -6,7 +6,7 @@ This API is available to company Admins and Managers with inventory-management p
 
 `POST /api/purchase-orders`
 
-A purchase order can only be created for a currently approved supplier whose licence and review dates are current. Products must be active, inventory-tracked, use the requested currency, and fall within the supplier's authorised categories.
+A purchase order can only be created for a currently approved supplier whose licence and review dates are current. Products must be active, inventory-tracked, use the requested currency, have an explicit destination `market_country`, and fall within the supplier's authorised categories and authorised supply territories. The product destination market must be included in the supplier's `authorised_territories`.
 
 ```json
 {
@@ -59,7 +59,8 @@ A receipt must reference an existing line on that order. Received quantities can
 
 - `serial_reference` is optional, but when supplied the line quantity must be exactly one. Serial references are normalized to uppercase and unique within the company.
 - `certificate_reference` is optional. Repeated references are flagged for additional scrutiny; approval then requires an official-registry or direct-issuer confirmation method.
-- Supplier category and country-of-origin authorisation are rechecked at receipt time.
+- Supplier category and destination-market authorisation are rechecked at receipt time, so a changed or suspended supplier scope cannot be bypassed by an older purchase order.
+- Country of origin is recorded as provenance and is not compared with the supplier's authorised destination markets. A supplier's right to sell into a market and the country where a product was manufactured are different facts.
 - The receipt, stock batch, stock movement and cumulative received quantity are committed in one database transaction. Duplicate/over-receipt failures roll the transaction back.
 - Received stock is always `pending_verification` and quarantined. A purchase order receipt is not a compliance approval and does not make stock saleable.
 
