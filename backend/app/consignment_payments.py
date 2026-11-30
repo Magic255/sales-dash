@@ -72,7 +72,19 @@ def _statement_balances(company_id, statement_ids):
             ConsignmentSupplierPaymentAllocation.statement_id.in_(statement_ids),
         ).group_by(ConsignmentSupplierPaymentAllocation.statement_id)
     ).all()
-    return {statement_id: Decimal(str(amount)) for statement_id, amount in rows}
+    totals = {statement_id: Decimal(str(amount)) for statement_id, amount in rows}
+    supplier_rows = db.session.execute(
+        select(
+            SupplierPaymentAllocation.statement_id,
+            func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0),
+        ).where(
+            SupplierPaymentAllocation.company_id == company_id,
+            SupplierPaymentAllocation.statement_id.in_(statement_ids),
+        ).group_by(SupplierPaymentAllocation.statement_id)
+    ).all()
+    for statement_id, amount in supplier_rows:
+        totals[statement_id] = totals.get(statement_id, Decimal("0")) + Decimal(str(amount))
+    return totals
 
 
 @consignment_payments_bp.get("/consignment-agreements/<uuid:agreement_id>/payments")
