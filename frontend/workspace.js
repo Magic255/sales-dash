@@ -656,6 +656,10 @@ async function loadInventory(generation = workspaceGeneration) {
   const select = document.querySelector("#inventory-product");
   const data = await workspaceRequest("/api/inventory");
   if (generation !== workspaceGeneration) return;
+  const warningLabel = document.querySelector("#inventory-expiry-window-label");
+  if (warningLabel) {
+    warningLabel.textContent = "Expiring within " + data.expiry_warning_days + " days";
+  }
   const previousProductId = select.value;
   body.replaceChildren();
   select.replaceChildren();
