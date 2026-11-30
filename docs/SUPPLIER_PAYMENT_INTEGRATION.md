@@ -119,10 +119,15 @@ and it must not be used to record a simulated payout as a completed payment.
 
 The sum of allocations must equal the payment amount. Partial payments are
 supported by recording a smaller payment against the remaining balance.
-Overpayments, unmatched invoices, draft/negative consignment statements,
-cross-supplier sources, and currency mismatches are rejected. Payment records
-are immutable; corrections should be handled through a separately reviewed
-reversal/refund workflow rather than editing history.
+Overpayments, unmatched invoices, draft statements, cross-supplier sources,
+and currency mismatches are rejected. Negative approved consignment statements
+are credit adjustments carried forward against later positive statements in
+the same agreement and currency. Any unused credit is reported separately;
+negative statements are never recorded as cash payments. Payment records are
+immutable; corrections should be handled through a separately reviewed
+reversal/refund workflow rather than editing history. If a later invoice credit
+note or consignment credit adjustment reduces a payable below amounts already
+allocated, the balance view flags the source as overpaid for separate review.
 
 The existing consignment payment endpoint remains supported. Both its payment
 allocations and the new unified supplier payment allocations are included in
