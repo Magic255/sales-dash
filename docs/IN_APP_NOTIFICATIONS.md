@@ -3,46 +3,82 @@
 SALES DASH stores company-scoped notifications for discount approval requests,
 decisions, and inventory batch expiry events.
 
-## Behaviour
+## Stock expiry digest
 
-- When a discount approval request is created, every active Admin in that company
-  receives an in-app notification.
-- When an Admin approves or rejects a request, the requester receives an in-app
-  decision notification.
-- Notifications are visible from the Notifications tab in the company workspace.
-- Users can mark their own notifications as read.
-- The unread count is scoped to the signed-in user and selected company.
-- When an Admin or Manager refreshes the inventory summary, active Admins and
-  Managers receive one alert per batch if remaining stock is within 30 days of expiry,
-  and one separate alert if remaining stock is expired.
-- Expired stock is already excluded from sale availability; the alert reports it but
-  does not change stock or sale state.
-- This phase checks expiry on inventory-summary requests, not on a background schedule.
-  If nobody opens the inventory summary during the 30-day window, the first later
-  refresh reports the batch as expired rather than sending a missed "expiring soon"
-  alert.
-- Depleted batches and discontinued products do not generate new expiry alerts.
+- A dedicated daily job runs at **08:00 Africa/Dar_es_Salaam (EAT)**.
+- It evaluates each received stock batch against that company's configurable
+  `expiry_warning_days` window (default 30 days).
+- A batch creates an alert only when its lifecycle state newly changes to
+  **expiring soon** or **expired**. A transition from expiring soon to expired
+  is a new alert; unchanged states do not repeat every morning.
+- The job groups all new batch changes for a company into **one digest per
+  active Admin and Manager**. Salespersons and Viewers do not receive these
+  digests.
+- The digest includes product SKU, batch code, expiry date, and remaining
+  physical on-hand quantity. Reserved units remain part of physical on-hand.
+- Depleted batches, batches without an expiry date, and discontinued products
+  do not create alerts. A later restock or reactivation can create a new
+  transition if the batch is still inside the warning window.
+- Inventory page reads remain read-only. The job does not change stock,
+  reservations, sale availability, or write-off status. Expired stock remains
+  excluded from sale availability by the inventory rules.
+- Live inventory counts remain refresh-driven. This is an in-app digest only;
+  it does not send email, SMS, browser push, or mobile push, and it does not
+  wake a closed app.
+- There is no first-open fallback in this slice. The scheduled run is the
+  source of expiry digests.
 
-## Security
+## Worker security and provisioning
 
-The notification table uses forced PostgreSQL Row-Level Security. Reads and updates
-are limited to the current company and the current authenticated user. Inserts are
-limited to the active company so the application can create notifications for other
-members of that same company. The runtime database role can SELECT and INSERT, and
-can UPDATE only the `read_at` column; it cannot delete or truncate notifications.
+The Cron Job connects using the dedicated `sales_dash_expiry_worker` role,
+not the web runtime login or database-owner login. Migration 0025 creates the
+role as **NOLOGIN**, grants only the columns needed to inspect expiry status,
+and adds worker-specific row-level security policies. The worker can enumerate
+company IDs for dispatch, then set a transaction-local company context before
+reading that tenant's products, batches, movements, or Admin/Manager membership
+IDs. It cannot read sales, customers, users, or notification contents; it cannot
+modify inventory, company settings, or memberships. It can only maintain its
+batch-state rows and insert company-scoped digest notifications.
 
-Notifications may reference a sale or a stock batch in the same company, and the
-recipient must be an active company membership at creation time. The membership
-visibility policy exposes only active Admin and Manager IDs in the selected company,
-allowing expiry alerts to be routed without exposing other members' membership details.
-A company/recipient/deduplication key uniqueness constraint prevents repeated or
-concurrent inventory refreshes from creating duplicate alerts. Synthetic tests cover
-recipient-role routing, repeated refreshes, depleted/discontinued stock, and private
-read-state changes.
+After applying migrations through 0025, run the operator command from a trusted
+environment with `ADMIN_DATABASE_URL` set:
 
-## Delivery limits
+```bash
+flask --app backend.run provision-expiry-worker
+```
 
-This is an in-app notification centre. It does not send email, SMS, browser push, or
-mobile push notifications, and it does not wake a closed app. External delivery
-requires a separately selected and configured provider. No provider credentials or
-infrastructure are created by this feature.
+Choose a unique password of at least 32 characters. Store a PostgreSQL
+connection URL for the dedicated role in the protected Render Cron Job
+environment variable `EXPIRY_WORKER_DATABASE_URL`. Do not use
+`ADMIN_DATABASE_URL`, the database-owner URL, or `APP_DATABASE_URL` for this
+job. The worker verifies at startup that it is connected as
+`sales_dash_expiry_worker` and that the role is neither superuser nor
+BYPASSRLS.
+
+Render Cron schedules use UTC; `0 5 * * *` corresponds to 08:00 EAT. The
+Blueprint definition does not create or run a production job until the
+Blueprint is explicitly applied. No production data or settings are changed
+by this repository change.
+
+## Notification privacy
+
+The notification table uses forced PostgreSQL Row-Level Security. Reads and
+updates are limited to the current company and the current authenticated user.
+The worker has a separate insert-only policy scoped to the transaction's
+company ID. Normal application inserts are limited to the active company, and
+users can mark only their own notifications as read.
+
+The company/recipient/deduplication key uniqueness constraint prevents duplicate
+digests for the same recipient and day. A per-company PostgreSQL advisory lock
+serializes overlapping worker runs. Batch-state updates and digest inserts
+commit in the same transaction, so a failed run can be safely retried.
+
+## Existing approval notifications
+
+- When a discount approval request is created, every active Admin in that
+  company receives an in-app notification.
+- When an Admin approves or rejects a request, the requester receives an
+  in-app decision notification.
+- Notifications are visible from the Notifications tab in the company
+  workspace. The unread count is scoped to the signed-in user and selected
+  company.
