@@ -2177,6 +2177,12 @@ async function loadSupplierPaymentObligations() {
     "/api/suppliers/" + encodeURIComponent(supplierId) + "/obligations"
   );
   supplierPaymentObligations = data;
+  const overpaid = (data.items.supplier_invoices || []).filter(
+    (item) => item.payment_status === "overpaid" && Number(item.overpayment_amount) > 0
+  );
+  document.querySelector("#supplier-payment-message").textContent = overpaid.length
+    ? "Review required: " + overpaid.map((item) => item.invoice_reference + " is overpaid by " + amount(item.currency, item.overpayment_amount)).join("; ") + "."
+    : "";
   const currencies = Object.keys(data.totals_by_currency || {});
   currencySelect.replaceChildren(new Option("Choose currency", ""));
   for (const code of currencies) currencySelect.add(new Option(code, code));
@@ -2216,7 +2222,7 @@ document.querySelector("#supplier-payment-date").value = localDate();
 document.querySelector("#supplier-payment-supplier").addEventListener("change", loadSupplierPaymentWorkspace);
 document.querySelector("#supplier-payment-load").addEventListener("click", async () => {
   const message = document.querySelector("#supplier-payment-message");
-  try { await loadSupplierPaymentObligations(); message.textContent = ""; }
+  try { await loadSupplierPaymentObligations(); }
   catch (error) { message.textContent = error.message; }
 });
 document.querySelector("#supplier-payment-currency").addEventListener("change", renderSupplierPaymentObligations);
@@ -2238,7 +2244,12 @@ document.querySelector("#supplier-payment-form").addEventListener("submit", asyn
     .map((item) => item.source_type === "invoice"
       ? { invoice_id: item.source_id, amount: item.amount }
       : { statement_id: item.source_id, amount: item.amount });
+  const allocationInputs = Array.from(document.querySelectorAll(".supplier-payment-allocation"));
   const total = allocations.reduce((sum, item) => sum + Number(item.amount), 0);
+  if (allocationInputs.some((input) => !input.checkValidity())) {
+    message.textContent = "Each allocation must be within the outstanding balance and use two decimal places or fewer.";
+    return;
+  }
   if (!supplierId || !currency || !allocations.length || total <= 0) {
     message.textContent = "Choose a supplier, currency, and at least one positive allocation.";
     return;
