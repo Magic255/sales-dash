@@ -2602,6 +2602,7 @@ document.querySelector("#supplier-payout-form").addEventListener("submit", async
     document.querySelector("#supplier-payout-purpose").value = "";
     await loadSupplierPaymentObligations();
     await loadSupplierPayouts();
+    renderSupplierPayoutAllocations();
     message.textContent = "Payout instruction prepared and payable balances reserved. Another member must approve the simulation.";
   } catch (error) {
     message.textContent = error.message;
