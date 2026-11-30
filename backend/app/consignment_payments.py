@@ -14,11 +14,12 @@ from .models import (
     ConsignmentSettlementStatement,
     ConsignmentSupplierPayment,
     ConsignmentSupplierPaymentAllocation,
+    Supplier,
+    SupplierConsignmentAgreement,
     SupplierPayment,
     SupplierPaymentAllocation,
-    SupplierPayoutAllocation, SupplierPayoutInstruction,
-    SupplierConsignmentAgreement,
-    Supplier,
+    SupplierPayoutAllocation,
+    SupplierPayoutInstruction,
 )
 from .permissions import company_permission_required
 
