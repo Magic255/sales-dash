@@ -94,3 +94,37 @@ labelled as before-payments. Simulated payout instructions do not reduce either
 balance. Allocation of payout instructions to payable sources, and real payment
 reconciliation, remain follow-up requirements before any live transfer can be
 considered.
+
+
+## Recording completed supplier payments
+
+The application now supports a separate, manual record of payments that have
+already been made. This is an accounting record; it does not initiate a transfer
+and it must not be used to record a simulated payout as a completed payment.
+
+- `POST /api/suppliers/{supplier_id}/payments`: records a completed payment
+  with payment reference, date, method, currency, amount, and explicit
+  allocations. Each allocation targets exactly one matched supplier invoice or
+  approved positive consignment settlement statement.
+- `GET /api/suppliers/{supplier_id}/payments`: lists recorded payments and
+  their allocations.
+- `GET /api/supplier-invoices/{invoice_id}/balance`: returns invoice total,
+  credit notes, allocated payments, outstanding balance, and payment status.
+- `GET /api/suppliers/{supplier_id}/obligations`: now reports invoice and
+  consignment outstanding balances after recorded payments.
+
+The sum of allocations must equal the payment amount. Partial payments are
+supported by recording a smaller payment against the remaining balance.
+Overpayments, unmatched invoices, draft/negative consignment statements,
+cross-supplier sources, and currency mismatches are rejected. Payment records
+are immutable; corrections should be handled through a separately reviewed
+reversal/refund workflow rather than editing history.
+
+The existing consignment payment endpoint remains supported. Both its payment
+allocations and the new unified supplier payment allocations are included in
+consignment statement balances and overpayment checks. Avoid entering the same
+bank transaction through both endpoints.
+
+Payout simulations remain entirely separate from this ledger. A
+`simulated_success` payout is not proof of transfer and is never counted as a
+supplier payment or used to reduce an invoice or statement balance.
