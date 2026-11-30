@@ -153,6 +153,19 @@ def test_supplier_payment_can_allocate_statement_and_prevents_double_payment():
         assert balance.json["outstanding_amount"] == "60.00"
         assert balance.json["payment_status"] == "partially_paid"
 
+        duplicate_ledger = client.post(
+            f"/api/consignment-agreements/{agreement_id}/payments",
+            json={
+                "payment_reference": "SUPPLIER-PAY-001",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "amount": "1.00",
+                "allocations": [{"statement_id": statement_id, "amount": "1.00"}],
+            },
+        )
+        assert duplicate_ledger.status_code == 400
+        assert "already recorded in the supplier payment ledger" in duplicate_ledger.json["error"]
+
         over = dict(payload)
         over["payment_reference"] = "SUPPLIER-PAY-002"
         over["amount"] = "60.01"
