@@ -559,3 +559,67 @@ def test_service_worker_keeps_private_api_online_only(browser_server):
             assert offline["apiResult"] == "network-failed"
         finally:
             browser.close()
+
+
+def test_supplier_payout_workspace_controls_render_in_browser(browser_server):
+    from playwright.sync_api import expect, sync_playwright
+
+    state = {"signed_in": False}
+
+    def api_response(route):
+        path = urlparse(route.request.url).path
+        method = route.request.method
+        if path == "/api/auth/csrf":
+            data = {"csrf_token": "browser-test-token"}
+        elif path == "/api/auth/login" and method == "POST":
+            state["signed_in"] = True
+            data = {"authenticated": True}
+        elif path == "/api/auth/me":
+            data = {
+                "authenticated": state["signed_in"],
+                "user": {"id": "test-user-1", "email": "browser@example.test"},
+                "companies": [
+                    {"id": "test-company-1", "name": "Browser Test Company", "role": "admin"}
+                ] if state["signed_in"] else [],
+                "selected_company": None,
+            }
+        elif path == "/api/auth/mfa/status":
+            data = {"enabled": False}
+        elif path == "/api/auth/company" and method == "POST":
+            data = {"selected_company": {
+                "id": "test-company-1", "name": "Browser Test Company", "role": "admin"
+            }}
+        elif path == "/api/dashboard/summary":
+            data = {"customers": 0, "products": 0, "completed_sales": 0, "revenue_by_currency": []}
+        elif path in ("/api/customers", "/api/products", "/api/reports/sales"):
+            data = {"items": []}
+        elif path == "/api/sales-targets":
+            data = {"company_targets": [], "salesperson_targets": [], "salespeople": []}
+        elif path == "/api/dashboard/analytics":
+            data = {"totals_by_currency": [], "daily_revenue": []}
+        elif path == "/api/dashboard/salespeople":
+            data = {"salespeople": []}
+        elif path == "/api/audit-logs":
+            data = {"items": []}
+        elif path in ("/api/suppliers", "/api/purchase-orders"):
+            data = {"items": []}
+        else:
+            data = {}
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(data))
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(service_workers="block")
+        page = context.new_page()
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.route("**/api/**", api_response)
+        try:
+            sign_in_browser(page, browser_server)
+            page.locator("#purchasing-tab").click()
+            expect(page.locator("#supplier-beneficiary-form")).to_be_visible()
+            expect(page.locator("#supplier-payout-form")).to_be_visible()
+            expect(page.locator("#supplier-payouts-refresh")).to_be_visible()
+            assert not page_errors, "Browser JavaScript errors: " + "; ".join(page_errors)
+        finally:
+            browser.close()
