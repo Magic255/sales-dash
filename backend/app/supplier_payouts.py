@@ -26,6 +26,7 @@ from .models import (
 )
 from .payment_providers import PayoutRequest, get_payment_provider
 from .permissions import company_permission_required
+from .supplier_balances import consignment_net_payables
 
 supplier_payouts_bp = Blueprint("supplier_payouts", __name__, url_prefix="/api")
 
@@ -342,7 +343,12 @@ def request_supplier_payout(user, supplier_id):
                 already_paid = paid_invoices.get(source_id, Decimal("0"))
                 reserved = reserved_invoices.get(source_id, Decimal("0"))
             else:
-                payable = Decimal(row.total_amount)
+                statement_net_payables, _, _ = consignment_net_payables(
+                    company_id, supplier_id
+                )
+                payable = statement_net_payables.get(
+                    source_id, max(Decimal(row.total_amount), Decimal("0"))
+                )
                 already_paid = paid_statements.get(source_id, Decimal("0"))
                 reserved = reserved_statements.get(source_id, Decimal("0"))
             available = max(payable - already_paid - reserved, Decimal("0"))
@@ -476,6 +482,9 @@ def supplier_obligations(_user, supplier_id):
         ConsignmentSettlementStatement.status == "approved",
     ).order_by(ConsignmentSettlementStatement.period_start)).all()
     statement_ids = [row.id for row in statements]
+    statement_net_payables, statement_credit_offsets, unapplied_credits = (
+        consignment_net_payables(company_id, supplier_id)
+    )
     paid = {}
     if statement_ids:
         old_paid = db.session.execute(select(
@@ -546,14 +555,19 @@ def supplier_obligations(_user, supplier_id):
 
     for row in statements:
         allocated = paid.get(row.id, Decimal("0"))
-        outstanding = max(Decimal(row.total_amount) - allocated, Decimal("0"))
+        net_payable = statement_net_payables.get(
+            row.id, max(Decimal(row.total_amount), Decimal("0"))
+        )
+        outstanding = max(net_payable - allocated, Decimal("0"))
         reserved = reserved_statements.get(row.id, Decimal("0"))
         available = max(outstanding - reserved, Decimal("0"))
         statement_items.append({
             "statement_id": str(row.id), "agreement_id": str(row.agreement_id),
             "period_start": row.period_start.isoformat(),
             "period_end": row.period_end.isoformat(), "currency": row.currency,
-            "statement_total": str(row.total_amount), "recorded_payments": str(allocated),
+            "statement_total": str(row.total_amount),
+            "credit_offset": str(statement_credit_offsets.get(row.id, Decimal("0"))),
+            "net_payable": str(net_payable), "recorded_payments": str(allocated),
             "outstanding": str(outstanding), "reserved_for_payout": str(reserved),
             "available_to_pay": str(available),
         })
@@ -569,6 +583,10 @@ def supplier_obligations(_user, supplier_id):
             currency: {key: str(value) for key, value in amounts.items()}
             for currency, amounts in totals.items()
         },
+        "unapplied_consignment_credits": [
+            {"agreement_id": str(agreement_id), "currency": currency, "amount": str(amount)}
+            for (agreement_id, currency), amount in unapplied_credits.items() if amount > 0
+        ],
         "limitations": [
             "Matched supplier invoices are shown net of recorded credit notes and recorded supplier payment allocations.",
             "Consignment balances include both legacy consignment payment allocations and unified supplier payment allocations.",
