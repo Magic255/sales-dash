@@ -542,6 +542,108 @@ class SupplierConsignmentAgreement(db.Model):
     )
 
 
+class ConsignmentSettlementStatement(db.Model):
+    """Immutable period snapshot of supplier-owned stock sold and owed."""
+
+    __tablename__ = "consignment_settlement_statements"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_consignment_settlements_company_id"),
+        db.UniqueConstraint(
+            "company_id", "agreement_id", "period_start", "period_end",
+            name="uq_consignment_settlement_period",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "agreement_id"],
+            ["supplier_consignment_agreements.company_id",
+             "supplier_consignment_agreements.id"],
+            ondelete="NO ACTION", name="fk_consignment_settlements_agreement_same_company",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "created_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_consignment_settlements_creator_membership",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "approved_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION", name="fk_consignment_settlements_approver_membership",
+        ),
+        CheckConstraint("status IN ('draft', 'approved')",
+                        name="consignment_settlement_status_supported"),
+        CheckConstraint("period_end >= period_start",
+                        name="consignment_settlement_period_valid"),
+        CheckConstraint("total_amount >= 0",
+                        name="consignment_settlement_total_nonnegative"),
+        db.Index("ix_consignment_settlements_company_agreement",
+                 "company_id", "agreement_id", "period_start"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    agreement_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    period_start: Mapped[date] = mapped_column(Date, nullable=False)
+    period_end: Mapped[date] = mapped_column(Date, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="draft", server_default="draft"
+    )
+    total_amount: Mapped[Decimal] = mapped_column(
+        db.Numeric(14, 2), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    approved_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ConsignmentSettlementLine(db.Model):
+    """Batch-level quantities and agreed cost captured by a settlement snapshot."""
+
+    __tablename__ = "consignment_settlement_lines"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "company_id", "statement_id", "batch_id",
+            name="uq_consignment_settlement_line_batch",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "statement_id"],
+            ["consignment_settlement_statements.company_id",
+             "consignment_settlement_statements.id"],
+            ondelete="NO ACTION", name="fk_consignment_settlement_lines_statement",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "batch_id"],
+            ["stock_batches.company_id", "stock_batches.id"],
+            ondelete="NO ACTION", name="fk_consignment_settlement_lines_batch",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "product_id"],
+            ["products.company_id", "products.id"],
+            ondelete="NO ACTION", name="fk_consignment_settlement_lines_product",
+        ),
+        CheckConstraint("sold_quantity >= 0 AND voided_quantity >= 0",
+                        name="consignment_settlement_quantities_nonnegative"),
+        CheckConstraint("unit_cost >= 0 AND line_total >= 0",
+                        name="consignment_settlement_amounts_nonnegative"),
+        db.Index("ix_consignment_settlement_lines_company_statement",
+                 "company_id", "statement_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    statement_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    batch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    product_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    sold_quantity: Mapped[Decimal] = mapped_column(db.Numeric(12, 3), nullable=False)
+    voided_quantity: Mapped[Decimal] = mapped_column(
+        db.Numeric(12, 3), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    unit_cost: Mapped[Decimal] = mapped_column(db.Numeric(12, 2), nullable=False)
+    line_total: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+
+
 class PurchaseOrder(db.Model):
     """Company-scoped purchase order issued to an approved supplier."""
 
