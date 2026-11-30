@@ -2582,9 +2582,32 @@ document.querySelector("#supplier-payout-form").addEventListener("submit", async
   }
   button.disabled = true;
   try {
-    const idempotencyKey = window.crypto && typeof window.crypto.randomUUID === "function"
-      ? window.crypto.randomUUID()
-      : "ui-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    const purposeReference = document.querySelector("#supplier-payout-purpose").value;
+    const fingerprint = JSON.stringify({
+      supplierId,
+      beneficiaryId: beneficiary.id,
+      amount: total.toFixed(2),
+      currency: beneficiary.currency,
+      purposeReference,
+      allocations,
+    });
+    const storageKey = "salesdash:supplier-payout-pending";
+    let pending = null;
+    try {
+      pending = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+    } catch (_error) {
+      pending = null;
+    }
+    const idempotencyKey = pending && pending.fingerprint === fingerprint
+      ? pending.key
+      : (window.crypto && typeof window.crypto.randomUUID === "function"
+        ? window.crypto.randomUUID()
+        : "ui-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+    try {
+      sessionStorage.setItem(storageKey, JSON.stringify({fingerprint, key: idempotencyKey}));
+    } catch (_error) {
+      // The in-flight request still uses this key if session storage is unavailable.
+    }
     await workspaceRequest(
       "/api/suppliers/" + encodeURIComponent(supplierId) + "/payouts",
       {
@@ -2593,12 +2616,17 @@ document.querySelector("#supplier-payout-form").addEventListener("submit", async
           beneficiary_id: beneficiary.id,
           amount: total.toFixed(2),
           currency: beneficiary.currency,
-          purpose_reference: document.querySelector("#supplier-payout-purpose").value,
+          purpose_reference: purposeReference,
           idempotency_key: idempotencyKey,
           allocations,
         }),
       }
     );
+    try {
+      sessionStorage.removeItem(storageKey);
+    } catch (_error) {
+      // A successful response is authoritative even if session storage is unavailable.
+    }
     document.querySelector("#supplier-payout-purpose").value = "";
     await loadSupplierPaymentObligations();
     await loadSupplierPayouts();
