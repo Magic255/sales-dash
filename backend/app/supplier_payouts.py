@@ -858,3 +858,25 @@ def supplier_invoice_balance(_user, invoice_id):
             "paid" if allocated == payable else "partially_paid"
         ),
     })
+
+
+@supplier_payouts_bp.post("/supplier-payouts/<uuid:payout_id>/cancel")
+@login_required
+@company_permission_required("manage_suppliers")
+def cancel_supplier_payout(user, payout_id):
+    company_id = _company()
+    item = db.session.scalar(select(SupplierPayoutInstruction).where(
+        SupplierPayoutInstruction.id == payout_id,
+        SupplierPayoutInstruction.company_id == company_id,
+    ).with_for_update())
+    if item is None:
+        return jsonify({"error": "Payout instruction not found."}), 404
+    if item.status != "pending_approval":
+        return jsonify({"error": "Only pending payout instructions can be cancelled."}), 409
+    item.status = "cancelled"
+    record_audit_event(db.session, user.id, "supplier_payout_cancelled", company_id, {
+        "supplier_id": str(item.supplier_id), "payout_id": str(item.id),
+    })
+    result = _payout_json(item)
+    db.session.commit()
+    return jsonify({"item": result})
