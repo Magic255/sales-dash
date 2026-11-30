@@ -1375,7 +1375,8 @@ def test_inventory_batches_exclude_expired_stock_and_allocate_fefo():
         }
         assert sold_by_code["FIFO-NEW"]["status"] == "sold"
         assert sold_by_code["FIFO-OLD"]["status"] == "available"
-        assert len(sold) == 2
+        assert len(sold) == 1
+        assert sold_batch_ids == {batch_by_code["FIFO-NEW"]["id"]}
         assert batch_by_code["EXPIRED-BATCH"]["id"] not in sold_batch_ids
         assert sum(Decimal(row["quantity"]) for row in sold) == Decimal("3.000")
 
