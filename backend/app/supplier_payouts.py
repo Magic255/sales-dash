@@ -570,16 +570,20 @@ def approve_and_simulate_payout(user, payout_id):
     if item.created_by_user_id == user.id:
         return jsonify({"error": "The preparer cannot approve their own payout."}), 403
     beneficiary = db.session.scalar(
-        select(SupplierBeneficiary).where(
+        select(SupplierBeneficiary)
+        .where(
             SupplierBeneficiary.id == item.beneficiary_id,
             SupplierBeneficiary.company_id == company_id,
             SupplierBeneficiary.status == "verified",
         )
+        .with_for_update()
     )
     if beneficiary is None:
         return jsonify({"error": "Beneficiary is no longer verified."}), 409
     supplier = db.session.scalar(
-        select(Supplier).where(Supplier.id == item.supplier_id, Supplier.company_id == company_id)
+        select(Supplier)
+        .where(Supplier.id == item.supplier_id, Supplier.company_id == company_id)
+        .with_for_update()
     )
     if supplier is None or not _supplier_is_currently_approved(supplier):
         return jsonify(
