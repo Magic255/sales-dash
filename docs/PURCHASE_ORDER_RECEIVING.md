@@ -199,6 +199,9 @@ with `GET /api/consignment-settlements/{statement_id}`. Approve a draft using
 approval are audited. Approved statements are immutable snapshots; settlement
 lines are insert-only at the database permission layer.
 
-Approval is not payment. This workflow does not create a payable, post a
-general-ledger entry, transfer funds, or mark a supplier as paid. Reconcile
-and authorize payment through the retailer's separate finance controls.
+The agreement stock report reflects settlement progress as `not_started`,
+`review_required`, or `approved_not_paid`, and reports the count and approved
+statement total. Approval is not payment. This workflow does not create a
+payable, post a general-ledger entry, transfer funds, or mark a supplier as
+paid. Reconcile and authorize payment through the retailer's separate finance
+controls.
