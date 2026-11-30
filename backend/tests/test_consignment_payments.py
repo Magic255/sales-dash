@@ -389,3 +389,56 @@ def test_cancelling_pending_payout_releases_reserved_statement_balance():
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_negative_consignment_credit_offsets_a_later_statement_before_payment():
+    app, client, (company_id, agreement_id, statement_id) = _client()
+    try:
+        with app.app_context():
+            agreement = db.session.get(SupplierConsignmentAgreement, agreement_id)
+            supplier_id = str(agreement.supplier_id)
+            user = db.session.query(CompanyMembership).filter_by(
+                company_id=company_id, role="admin"
+            ).one()
+            credit_statement = ConsignmentSettlementStatement(
+                company_id=company_id, agreement_id=agreement_id,
+                period_start=date.fromordinal(date.today().toordinal() - 1),
+                period_end=date.fromordinal(date.today().toordinal() - 1),
+                currency="TZS", status="approved", total_amount=Decimal("-25.00"),
+                created_by_user_id=user.user_id, approved_by_user_id=user.user_id,
+                approved_at=datetime.now(timezone.utc),
+            )
+            db.session.add(credit_statement)
+            db.session.commit()
+
+        obligations = client.get(f"/api/suppliers/{supplier_id}/obligations")
+        positive = next(
+            item for item in obligations.json["items"]["consignment_statements"]
+            if item["statement_id"] == statement_id
+        )
+        assert positive["statement_total"] == "100.00"
+        assert positive["credit_offset"] == "25.00"
+        assert positive["net_payable"] == "75.00"
+        assert positive["outstanding"] == "75.00"
+
+        balance = client.get(f"/api/consignment-settlements/{statement_id}/balance")
+        assert balance.status_code == 200
+        assert balance.json["net_payable"] == "75.00"
+        assert balance.json["outstanding_amount"] == "75.00"
+
+        over = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-CREDIT-OFFSET-OVER",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer", "currency": "TZS",
+                "amount": "75.01",
+                "allocations": [{"statement_id": statement_id, "amount": "75.01"}],
+            },
+        )
+        assert over.status_code == 400
+        assert "outstanding balance" in over.json["error"]
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
