@@ -761,3 +761,106 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_supplier_invoice_payment_allocations_reduce_balance_and_block_overpayment():
+    from app.models import SupplierPayment, SupplierPaymentAllocation
+
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        order_response = _order(client, supplier_id, product_id, quantity="2.000")
+        order = order_response.json["item"]
+        line_id = order["lines"][0]["id"]
+        receipt = _receipt(
+            client, order["id"], line_id, "DN-PAY-INV-001", "2.000",
+            "BATCH-PAY-INV-001",
+        )
+        assert receipt.status_code == 201
+        invoice_response = _supplier_invoice(
+            client, order["id"], line_id, "INV-PAY-001", "2.000"
+        )
+        assert invoice_response.status_code == 201
+        invoice_id = invoice_response.json["item"]["id"]
+
+        first = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-INV-001",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "currency": "TZS",
+                "amount": "12.00",
+                "allocations": [{"invoice_id": invoice_id, "amount": "12.00"}],
+            },
+        )
+        assert first.status_code == 201, first.json
+        balance = client.get(f"/api/supplier-invoices/{invoice_id}/balance")
+        assert balance.status_code == 200
+        assert balance.json["allocated_payments"] == "12.00"
+        assert balance.json["outstanding_amount"] == "8.00"
+        assert balance.json["payment_status"] == "partially_paid"
+
+        over = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-INV-002",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "currency": "TZS",
+                "amount": "8.01",
+                "allocations": [{"invoice_id": invoice_id, "amount": "8.01"}],
+            },
+        )
+        assert over.status_code == 400
+        assert "outstanding balance" in over.json["error"]
+        with app.app_context():
+            assert db.session.query(SupplierPayment).count() == 1
+            assert db.session.query(SupplierPaymentAllocation).count() == 1
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_supplier_invoice_payment_balance_is_net_of_credit_notes():
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        order = _order(client, supplier_id, product_id, quantity="2.000").json["item"]
+        line_id = order["lines"][0]["id"]
+        _receipt(
+            client, order["id"], line_id, "DN-PAY-CREDIT-001", "2.000",
+            "BATCH-PAY-CREDIT-001",
+        )
+        invoice = _supplier_invoice(
+            client, order["id"], line_id, "INV-PAY-CREDIT-001", "2.000"
+        ).json["item"]
+        credit = _supplier_credit_note(
+            client, invoice["id"], "CN-PAY-CREDIT-001", "pricing_adjustment",
+            invoice["lines"][0]["id"], "0", "5.00",
+        )
+        assert credit.status_code == 201
+        payment = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-CREDIT-NET-001",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "mobile_money",
+                "currency": "TZS",
+                "amount": "15.00",
+                "allocations": [{"invoice_id": invoice["id"], "amount": "15.00"}],
+            },
+        )
+        assert payment.status_code == 201, payment.json
+        balance = client.get(f"/api/supplier-invoices/{invoice['id']}/balance")
+        assert balance.status_code == 200
+        assert balance.json["credit_notes_total"] == "5.00"
+        assert balance.json["outstanding_amount"] == "0.00"
+        assert balance.json["payment_status"] == "paid"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
