@@ -1,7 +1,7 @@
 """Supplier beneficiary verification and offline maker-checker payouts."""
+from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
-from datetime import date, datetime, timezone
 
 from flask import Blueprint, jsonify, request, session
 from sqlalchemy import func, select
@@ -11,11 +11,18 @@ from .audit import record_audit_event
 from .auth import login_required
 from .extensions import db
 from .models import (
-    ConsignmentSettlementStatement, ConsignmentSupplierPayment,
+    ConsignmentSettlementStatement,
+    ConsignmentSupplierPayment,
     ConsignmentSupplierPaymentAllocation,
-    SupplierConsignmentAgreement, Supplier, SupplierBeneficiary,
-    SupplierCreditNote, SupplierInvoice, SupplierPayment,
-    SupplierPaymentAllocation, SupplierPayoutAllocation, SupplierPayoutInstruction,
+    Supplier,
+    SupplierBeneficiary,
+    SupplierConsignmentAgreement,
+    SupplierCreditNote,
+    SupplierInvoice,
+    SupplierPayment,
+    SupplierPaymentAllocation,
+    SupplierPayoutAllocation,
+    SupplierPayoutInstruction,
 )
 from .payment_providers import PayoutRequest, get_payment_provider
 from .permissions import company_permission_required
