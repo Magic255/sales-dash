@@ -60,3 +60,33 @@ The adapter contract and offline simulator are implemented and unit tests are
 provided. Supplier beneficiary persistence, payout approval records, transaction
 persistence, API endpoints, and UI are subsequent implementation work; this
 foundation alone does not initiate or record a real transfer.
+
+
+## Implemented supplier-wide sandbox API
+
+All routes below are company-scoped and require the existing `manage_suppliers`
+permission. They apply to approved suppliers generally, not only consignment
+suppliers.
+
+- `POST /api/suppliers/{supplier_id}/beneficiaries`: create a bank-transfer or
+  mobile-money beneficiary using a masked destination reference. The new
+  beneficiary starts as `pending_verification`. No full account number, wallet
+  PIN, OTP, or provider secret is accepted or stored.
+- `GET /api/suppliers/{supplier_id}/beneficiaries`: list that supplier's
+  beneficiary profiles.
+- `POST /api/supplier-beneficiaries/{beneficiary_id}/verify`: independently
+  verify a pending beneficiary. The creator cannot verify their own entry.
+- `POST /api/suppliers/{supplier_id}/payouts`: prepare a payout instruction
+  against a verified beneficiary. It records amount, currency, purpose
+  reference, and a company-unique idempotency key. It does not send money.
+- `GET /api/suppliers/{supplier_id}/payouts`: list payout instructions.
+- `POST /api/supplier-payouts/{payout_id}/approve-and-simulate`: a different
+  company member must approve the instruction. The offline simulator returns a
+  synthetic `SIM-...` transaction reference and sets `simulated=true`.
+
+A simulated payout is never a settled supplier invoice or consignment
+statement, and does not change a payable balance. It is deliberately not
+available as a live-transfer endpoint. The current slice does not yet allocate
+payout instructions to supplier invoices or approved consignment statements;
+that payable-source reconciliation remains a follow-up requirement before any
+real transfer can be considered.
