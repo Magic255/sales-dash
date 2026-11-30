@@ -4,13 +4,13 @@ from uuid import UUID
 from datetime import datetime, timezone
 
 from flask import Blueprint, jsonify, request, session
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from .audit import record_audit_event
 from .auth import login_required
 from .extensions import db
-from .models import Supplier, SupplierBeneficiary, SupplierPayoutInstruction
+from .models import (\n    ConsignmentSettlementStatement, ConsignmentSupplierPaymentAllocation,\n    Supplier, SupplierBeneficiary, SupplierCreditNote, SupplierInvoice,\n    SupplierPayoutInstruction,\n)
 from .payment_providers import PayoutRequest, get_payment_provider
 from .permissions import company_permission_required
 
@@ -248,3 +248,104 @@ def approve_and_simulate_payout(user,payout_id):
     except ValueError as error:
         db.session.rollback()
         return jsonify({"error":str(error)}),400
+
+
+@supplier_payouts_bp.get("/suppliers/<uuid:supplier_id>/obligations")
+@login_required
+@company_permission_required("manage_suppliers")
+def supplier_obligations(_user, supplier_id):
+    """Read-only payable snapshot; simulated payouts never change these balances."""
+    company_id = _company()
+    supplier = db.session.scalar(select(Supplier).where(
+        Supplier.id == supplier_id, Supplier.company_id == company_id
+    ))
+    if supplier is None:
+        return jsonify({"error": "Supplier not found."}), 404
+
+    invoices = db.session.scalars(select(SupplierInvoice).where(
+        SupplierInvoice.company_id == company_id,
+        SupplierInvoice.supplier_id == supplier_id,
+        SupplierInvoice.match_status == "matched",
+    ).order_by(SupplierInvoice.invoice_date, SupplierInvoice.created_at)).all()
+    invoice_ids = [row.id for row in invoices]
+    credits = {}
+    if invoice_ids:
+        credit_rows = db.session.execute(select(
+            SupplierCreditNote.invoice_id,
+            func.coalesce(func.sum(SupplierCreditNote.total_amount), 0),
+        ).where(
+            SupplierCreditNote.company_id == company_id,
+            SupplierCreditNote.supplier_id == supplier_id,
+            SupplierCreditNote.invoice_id.in_(invoice_ids),
+        ).group_by(SupplierCreditNote.invoice_id)).all()
+        credits = {key: Decimal(str(value)) for key, value in credit_rows}
+
+    statements = db.session.scalars(select(ConsignmentSettlementStatement).join(
+        SupplierConsignmentAgreement,
+        (SupplierConsignmentAgreement.company_id == ConsignmentSettlementStatement.company_id)
+        & (SupplierConsignmentAgreement.id == ConsignmentSettlementStatement.agreement_id),
+    ).where(
+        ConsignmentSettlementStatement.company_id == company_id,
+        SupplierConsignmentAgreement.supplier_id == supplier_id,
+        ConsignmentSettlementStatement.status == "approved",
+    ).order_by(ConsignmentSettlementStatement.period_start)).all()
+    statement_ids = [row.id for row in statements]
+    paid = {}
+    if statement_ids:
+        paid_rows = db.session.execute(select(
+            ConsignmentSupplierPaymentAllocation.statement_id,
+            func.coalesce(func.sum(ConsignmentSupplierPaymentAllocation.amount), 0),
+        ).where(
+            ConsignmentSupplierPaymentAllocation.company_id == company_id,
+            ConsignmentSupplierPaymentAllocation.statement_id.in_(statement_ids),
+        ).group_by(ConsignmentSupplierPaymentAllocation.statement_id)).all()
+        paid = {key: Decimal(str(value)) for key, value in paid_rows}
+
+    invoice_items = []
+    statement_items = []
+    totals = {}
+    def add_total(currency, key, amount):
+        totals.setdefault(currency, {"invoice_outstanding": Decimal("0"),
+                                      "consignment_outstanding": Decimal("0")})
+        totals[currency][key] += amount
+
+    for row in invoices:
+        credit = credits.get(row.id, Decimal("0"))
+        outstanding = max(Decimal(row.total_amount) - credit, Decimal("0"))
+        invoice_items.append({
+            "invoice_id": str(row.id), "invoice_reference": row.invoice_reference,
+            "invoice_date": row.invoice_date.isoformat(), "currency": row.currency,
+            "invoice_total": str(row.total_amount), "credit_notes_total": str(credit),
+            "outstanding_before_payments": str(outstanding),
+            "payment_tracking": "not_yet_integrated",
+        })
+        add_total(row.currency, "invoice_outstanding", outstanding)
+
+    for row in statements:
+        allocated = paid.get(row.id, Decimal("0"))
+        outstanding = max(Decimal(row.total_amount) - allocated, Decimal("0"))
+        statement_items.append({
+            "statement_id": str(row.id), "agreement_id": str(row.agreement_id),
+            "period_start": row.period_start.isoformat(),
+            "period_end": row.period_end.isoformat(), "currency": row.currency,
+            "statement_total": str(row.total_amount), "recorded_payments": str(allocated),
+            "outstanding": str(outstanding),
+        })
+        add_total(row.currency, "consignment_outstanding", outstanding)
+
+    return jsonify({
+        "supplier_id": str(supplier_id),
+        "as_of": datetime.now(timezone.utc).isoformat(),
+        "items": {"supplier_invoices": invoice_items,
+                  "consignment_statements": statement_items},
+        "totals_by_currency": {
+            currency: {key: str(value) for key, value in amounts.items()}
+            for currency, amounts in totals.items()
+        },
+        "limitations": [
+            "Matched supplier invoices are shown net of recorded credit notes; invoice payment tracking is not yet integrated.",
+            "Consignment balances subtract manually recorded and allocated supplier payments.",
+            "Simulated supplier payouts are not payments and do not reduce either balance.",
+            "Negative consignment statements are credit adjustments and are excluded from cash-payable balances.",
+        ],
+    })
