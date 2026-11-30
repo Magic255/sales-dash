@@ -230,7 +230,7 @@ def consignment_stock_report(_user, agreement_id):
         "settlement_status": "not_settled",
     })
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP
 from sqlalchemy import and_, or_
 
@@ -342,7 +342,6 @@ def create_consignment_settlement(user, agreement_id):
         movement_rows = db.session.execute(select(
             StockMovement.batch_id,
             StockMovement.movement_type,
-            Sale.status,
             func.sum(StockMovement.quantity),
         ).select_from(StockMovement).join(
             Sale,
@@ -367,8 +366,12 @@ def create_consignment_settlement(user, agreement_id):
                 ),
                 and_(
                     StockMovement.movement_type == "returned",
-                    func.date(StockMovement.created_at) >= period_start.isoformat(),
-                    func.date(StockMovement.created_at) <= period_end.isoformat(),
+                    StockMovement.created_at >= datetime.combine(
+                        period_start, datetime.min.time(), timezone.utc
+                    ),
+                    StockMovement.created_at < datetime.combine(
+                        period_end + timedelta(days=1), datetime.min.time(), timezone.utc
+                    ),
                     Sale.status == "void",
                 ),
             ),
@@ -379,7 +382,7 @@ def create_consignment_settlement(user, agreement_id):
 
         sold_by_batch = {}
         voided_by_batch = {}
-        for batch_id, movement_type, _sale_status, quantity in movement_rows:
+        for batch_id, movement_type, quantity in movement_rows:
             amount = Decimal(str(quantity or 0))
             if movement_type == "sold":
                 sold_by_batch[batch_id] = sold_by_batch.get(
