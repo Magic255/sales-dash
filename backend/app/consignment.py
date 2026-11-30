@@ -218,6 +218,22 @@ def consignment_stock_report(_user, agreement_id):
             "supplier_owned_on_hand": str(on_hand),
             "compliance_status": batch.compliance_status,
         })
+    settlement_statements = db.session.scalars(select(
+        ConsignmentSettlementStatement
+    ).where(
+        ConsignmentSettlementStatement.company_id == company_id,
+        ConsignmentSettlementStatement.agreement_id == agreement.id,
+    )).all()
+    if not settlement_statements:
+        settlement_status = "not_started"
+    elif any(item.status == "draft" for item in settlement_statements):
+        settlement_status = "review_required"
+    else:
+        settlement_status = "approved_not_paid"
+    approved_total = sum(
+        (item.total_amount for item in settlement_statements if item.status == "approved"),
+        Decimal("0.00"),
+    )
     return jsonify({
         "agreement": _agreement_json(agreement),
         "ownership": "supplier",
@@ -232,7 +248,9 @@ def consignment_stock_report(_user, agreement_id):
                 (Decimal(item["sold_quantity"]) for item in items), Decimal("0")
             )),
         },
-        "settlement_status": "not_settled",
+        "settlement_status": settlement_status,
+        "settlement_statement_count": len(settlement_statements),
+        "approved_statement_total": str(approved_total),
     })
 
 def _settlement_json(statement, include_lines=False):
