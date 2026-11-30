@@ -572,6 +572,11 @@ class ConsignmentSettlementStatement(db.Model):
                         name="consignment_settlement_status_supported"),
         CheckConstraint("period_end >= period_start",
                         name="consignment_settlement_period_valid"),
+        CheckConstraint(
+            "(status = 'draft' AND approved_by_user_id IS NULL AND approved_at IS NULL) "
+            "OR (status = 'approved' AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)",
+            name="consignment_settlement_approval_consistent",
+        ),
         db.Index("ix_consignment_settlements_company_agreement",
                  "company_id", "agreement_id", "period_start"),
     )
