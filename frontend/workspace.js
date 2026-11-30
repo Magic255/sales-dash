@@ -2224,6 +2224,8 @@ async function loadSupplierPaymentWorkspace() {
   try {
     await loadSupplierPaymentObligations();
     await loadSupplierPaymentRecords();
+    await loadSupplierBeneficiaries();
+    await loadSupplierPayouts();
   } catch (error) {
     message.textContent = error.message;
   }
@@ -2288,5 +2290,332 @@ document.querySelector("#supplier-payment-form").addEventListener("submit", asyn
     message.textContent = error.message;
   } finally {
     button.disabled = false;
+  }
+});
+
+
+let supplierBeneficiaryRecords = [];
+let supplierPayoutRecords = [];
+
+async function loadSupplierBeneficiaries() {
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const body = document.querySelector("#supplier-beneficiary-rows");
+  const select = document.querySelector("#supplier-payout-beneficiary");
+  const message = document.querySelector("#supplier-beneficiary-message");
+  body.replaceChildren();
+  supplierBeneficiaryRecords = [];
+  select.replaceChildren(new Option("Choose verified beneficiary", ""));
+  if (!supplierId) {
+    emptyRow(body, 6, "Choose a supplier to view beneficiaries.");
+    return;
+  }
+  const data = await workspaceRequest(
+    "/api/suppliers/" + encodeURIComponent(supplierId) + "/beneficiaries"
+  );
+  supplierBeneficiaryRecords = data.items || [];
+  const previous = select.value;
+  for (const item of supplierBeneficiaryRecords.filter((entry) => entry.status === "verified")) {
+    select.add(new Option(
+      item.beneficiary_name + " · " + item.provider_name + " · " + item.currency,
+      item.id
+    ));
+  }
+  if (supplierBeneficiaryRecords.some((item) => item.id === previous && item.status === "verified")) {
+    select.value = previous;
+  }
+  if (!supplierBeneficiaryRecords.length) {
+    emptyRow(body, 6, "No beneficiary profiles recorded for this supplier.");
+  }
+  for (const item of supplierBeneficiaryRecords) {
+    const row = document.createElement("tr");
+    textCell(row, item.beneficiary_name);
+    textCell(row, item.channel.replaceAll("_", " ") + " · " + item.provider_name);
+    textCell(row, item.destination_masked);
+    textCell(row, item.currency);
+    textCell(row, item.status.replaceAll("_", " "));
+    const actions = document.createElement("td");
+    if (item.status === "pending_verification" && item.created_by_user_id !== workspaceUserId) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "table-action";
+      button.textContent = "Verify";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await workspaceRequest(
+            "/api/supplier-beneficiaries/" + encodeURIComponent(item.id) + "/verify",
+            { method: "POST", body: JSON.stringify({}) }
+          );
+          await loadSupplierBeneficiaries();
+          message.textContent = "Beneficiary independently verified.";
+        } catch (error) {
+          message.textContent = error.message;
+          button.disabled = false;
+        }
+      });
+      actions.append(button);
+    } else if (item.status === "pending_verification") {
+      actions.textContent = "Independent verifier required";
+    } else {
+      actions.textContent = "—";
+    }
+    row.append(actions);
+    body.append(row);
+  }
+  if (!supplierBeneficiaryRecords.length) {
+    message.textContent = "Add a beneficiary using a masked destination only.";
+  } else {
+    message.textContent = "Beneficiary records loaded. Only independently verified beneficiaries can be used for payout preparation.";
+  }
+  renderSupplierPayoutAllocations();
+}
+
+function selectedSupplierPayoutBeneficiary() {
+  const id = document.querySelector("#supplier-payout-beneficiary").value;
+  return supplierBeneficiaryRecords.find((item) => item.id === id && item.status === "verified") || null;
+}
+
+function renderSupplierPayoutAllocations() {
+  const body = document.querySelector("#supplier-payout-allocation-rows");
+  const beneficiary = selectedSupplierPayoutBeneficiary();
+  body.replaceChildren();
+  if (!supplierPaymentObligations || !beneficiary) {
+    emptyRow(body, 4, "Choose a supplier and verified beneficiary.");
+    updateSupplierPayoutTotal();
+    return;
+  }
+  const invoices = (supplierPaymentObligations.items.supplier_invoices || []).map((item) => ({
+    source_type: "invoice",
+    source_id: item.invoice_id,
+    label: "Invoice · " + item.invoice_reference,
+    currency: item.currency,
+    available: item.available_to_pay ?? item.outstanding,
+  }));
+  const statements = (supplierPaymentObligations.items.consignment_statements || []).map((item) => ({
+    source_type: "statement",
+    source_id: item.statement_id,
+    label: "Consignment · " + item.period_start + " – " + item.period_end,
+    currency: item.currency,
+    available: item.available_to_pay ?? item.outstanding,
+  }));
+  const payable = [...invoices, ...statements].filter(
+    (item) => item.currency === beneficiary.currency && Number(item.available) > 0
+  );
+  if (!payable.length) {
+    emptyRow(body, 4, "No available payable sources in " + beneficiary.currency + ".");
+    updateSupplierPayoutTotal();
+    return;
+  }
+  for (const item of payable) {
+    const row = document.createElement("tr");
+    textCell(row, item.label);
+    textCell(row, item.currency);
+    textCell(row, amount(item.currency, item.available));
+    const cell = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.max = item.available;
+    input.step = "0.01";
+    input.value = "0.00";
+    input.inputMode = "decimal";
+    input.setAttribute("aria-label", "Payout allocation to " + item.label);
+    input.dataset.sourceType = item.source_type;
+    input.dataset.sourceId = item.source_id;
+    input.className = "supplier-payout-allocation";
+    input.addEventListener("input", updateSupplierPayoutTotal);
+    cell.append(input);
+    row.append(cell);
+    body.append(row);
+  }
+  updateSupplierPayoutTotal();
+}
+
+function updateSupplierPayoutTotal() {
+  const inputs = Array.from(document.querySelectorAll(".supplier-payout-allocation"));
+  const total = inputs.reduce((sum, input) => sum + (Number(input.value) || 0), 0);
+  document.querySelector("#supplier-payout-amount").value = total.toFixed(2);
+}
+
+async function loadSupplierPayouts() {
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const body = document.querySelector("#supplier-payout-rows");
+  const message = document.querySelector("#supplier-payout-message");
+  body.replaceChildren();
+  supplierPayoutRecords = [];
+  if (!supplierId) {
+    emptyRow(body, 6, "Choose a supplier to view payout instructions.");
+    return;
+  }
+  const data = await workspaceRequest(
+    "/api/suppliers/" + encodeURIComponent(supplierId) + "/payouts"
+  );
+  supplierPayoutRecords = data.items || [];
+  if (!supplierPayoutRecords.length) {
+    emptyRow(body, 6, "No payout instructions recorded.");
+    return;
+  }
+  for (const item of supplierPayoutRecords) {
+    const row = document.createElement("tr");
+    textCell(row, item.created_at ? new Date(item.created_at).toLocaleString() : "—");
+    textCell(row, item.purpose_reference);
+    textCell(row, amount(item.currency, item.amount));
+    textCell(row, item.status.replaceAll("_", " "));
+    textCell(row, item.provider_transaction_id || "—");
+    const actions = document.createElement("td");
+    if (item.status === "pending_approval" && item.created_by_user_id !== workspaceUserId) {
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "table-action";
+      approve.textContent = "Approve simulation";
+      approve.addEventListener("click", async () => {
+        approve.disabled = true;
+        try {
+          const result = await workspaceRequest(
+            "/api/supplier-payouts/" + encodeURIComponent(item.id) + "/approve-and-simulate",
+            { method: "POST", body: JSON.stringify({}) }
+          );
+          message.textContent = result.item.message || "Payout simulation completed. No funds were sent.";
+          await loadSupplierPaymentObligations();
+          await loadSupplierPayouts();
+        } catch (error) {
+          message.textContent = error.message;
+          approve.disabled = false;
+        }
+      });
+      actions.append(approve);
+    }
+    if (item.status === "pending_approval") {
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "table-action table-action-danger";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", async () => {
+        if (!window.confirm("Cancel this pending payout instruction and release its reserved balance?")) return;
+        cancel.disabled = true;
+        try {
+          await workspaceRequest(
+            "/api/supplier-payouts/" + encodeURIComponent(item.id) + "/cancel",
+            { method: "POST", body: JSON.stringify({}) }
+          );
+          message.textContent = "Pending payout cancelled; its reserved balance has been released.";
+          await loadSupplierPaymentObligations();
+          await loadSupplierPayouts();
+        } catch (error) {
+          message.textContent = error.message;
+          cancel.disabled = false;
+        }
+      });
+      actions.append(cancel);
+    }
+    if (!actions.childElementCount) actions.textContent = "—";
+    row.append(actions);
+    body.append(row);
+  }
+}
+
+document.querySelector("#supplier-beneficiary-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button");
+  const message = document.querySelector("#supplier-beneficiary-message");
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  if (!supplierId) {
+    message.textContent = "Choose an approved supplier first.";
+    return;
+  }
+  button.disabled = true;
+  try {
+    await workspaceRequest(
+      "/api/suppliers/" + encodeURIComponent(supplierId) + "/beneficiaries",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          channel: document.querySelector("#supplier-beneficiary-channel").value,
+          provider_name: document.querySelector("#supplier-beneficiary-provider").value,
+          beneficiary_name: document.querySelector("#supplier-beneficiary-name").value,
+          destination_masked: document.querySelector("#supplier-beneficiary-destination").value,
+          currency: document.querySelector("#supplier-beneficiary-currency").value.trim().toUpperCase(),
+        }),
+      }
+    );
+    document.querySelector("#supplier-beneficiary-provider").value = "";
+    document.querySelector("#supplier-beneficiary-name").value = "";
+    document.querySelector("#supplier-beneficiary-destination").value = "";
+    await loadSupplierBeneficiaries();
+    message.textContent = "Beneficiary added as pending verification. A different member must verify it.";
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#supplier-payout-beneficiary").addEventListener("change", renderSupplierPayoutAllocations);
+document.querySelector("#supplier-payout-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  const message = document.querySelector("#supplier-payout-message");
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const beneficiary = selectedSupplierPayoutBeneficiary();
+  const allocationInputs = Array.from(document.querySelectorAll(".supplier-payout-allocation"));
+  const allocations = allocationInputs
+    .map((input) => ({
+      source_type: input.dataset.sourceType,
+      source_id: input.dataset.sourceId,
+      amount: input.value,
+    }))
+    .filter((item) => Number(item.amount) > 0)
+    .map((item) => item.source_type === "invoice"
+      ? { invoice_id: item.source_id, amount: item.amount }
+      : { statement_id: item.source_id, amount: item.amount });
+  const total = allocations.reduce((sum, item) => sum + Number(item.amount), 0);
+  if (!supplierId || !beneficiary || !allocations.length || total <= 0) {
+    message.textContent = "Choose a supplier, verified beneficiary, and at least one positive allocation.";
+    return;
+  }
+  if (allocationInputs.some((input) => !input.checkValidity())) {
+    message.textContent = "Each payout allocation must stay within the available payable balance.";
+    return;
+  }
+  button.disabled = true;
+  try {
+    const idempotencyKey = window.crypto && typeof window.crypto.randomUUID === "function"
+      ? window.crypto.randomUUID()
+      : "ui-" + Date.now() + "-" + Math.random().toString(16).slice(2);
+    await workspaceRequest(
+      "/api/suppliers/" + encodeURIComponent(supplierId) + "/payouts",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          beneficiary_id: beneficiary.id,
+          amount: total.toFixed(2),
+          currency: beneficiary.currency,
+          purpose_reference: document.querySelector("#supplier-payout-purpose").value,
+          idempotency_key: idempotencyKey,
+          allocations,
+        }),
+      }
+    );
+    document.querySelector("#supplier-payout-purpose").value = "";
+    await loadSupplierPaymentObligations();
+    await loadSupplierPayouts();
+    message.textContent = "Payout instruction prepared and payable balances reserved. Another member must approve the simulation.";
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#supplier-payouts-refresh").addEventListener("click", async () => {
+  const message = document.querySelector("#supplier-payout-message");
+  try {
+    await loadSupplierPaymentObligations();
+    await loadSupplierBeneficiaries();
+    await loadSupplierPayouts();
+    message.textContent = "Beneficiaries, payout instructions, and balances refreshed.";
+  } catch (error) {
+    message.textContent = error.message;
   }
 });
