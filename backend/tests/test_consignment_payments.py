@@ -563,3 +563,102 @@ def test_later_approved_credit_flags_previously_paid_consignment_statement_overp
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_payout_requires_current_supplier_approval_at_preparation_and_approval():
+    from app.models import (
+        SupplierBeneficiary,
+        SupplierPayoutInstruction,
+    )
+
+    app, client, (company_id, agreement_id, statement_id) = _client()
+    try:
+        with app.app_context():
+            admin = (
+                db.session.query(CompanyMembership)
+                .filter_by(company_id=company_id, role="admin")
+                .one()
+            )
+            manager = (
+                db.session.query(CompanyMembership)
+                .filter_by(company_id=company_id, role="manager")
+                .one()
+            )
+            agreement = db.session.get(SupplierConsignmentAgreement, agreement_id)
+            supplier = db.session.get(Supplier, agreement.supplier_id)
+            supplier_id = str(supplier.id)
+            beneficiary = SupplierBeneficiary(
+                company_id=company_id,
+                supplier_id=supplier.id,
+                channel="bank_transfer",
+                provider_name="Synthetic Bank",
+                beneficiary_name="Payment Supplier",
+                destination_masked="****1234",
+                currency="TZS",
+                status="verified",
+                created_by_user_id=manager.user_id,
+                verified_by_user_id=admin.user_id,
+                verified_at=datetime.now(timezone.utc),
+            )
+            supplier.licence_valid_until = date.today() - __import__("datetime").timedelta(days=1)
+            db.session.add(beneficiary)
+            db.session.commit()
+            beneficiary_id = str(beneficiary.id)
+            manager_id = str(manager.user_id)
+
+        expired_prepare = client.post(
+            f"/api/suppliers/{supplier_id}/payouts",
+            json={
+                "beneficiary_id": beneficiary_id,
+                "amount": "25.00",
+                "currency": "TZS",
+                "purpose_reference": "EXPIRED-LICENCE-PREPARE",
+                "idempotency_key": "PAYOUT-EXPIRED-PREPARE",
+                "allocations": [{"statement_id": statement_id, "amount": "25.00"}],
+            },
+        )
+        assert expired_prepare.status_code == 409
+        assert "expired" in expired_prepare.json["error"]
+
+        with app.app_context():
+            supplier = db.session.get(Supplier, __import__("uuid").UUID(supplier_id))
+            supplier.licence_valid_until = date.today()
+            db.session.commit()
+
+        prepared = client.post(
+            f"/api/suppliers/{supplier_id}/payouts",
+            json={
+                "beneficiary_id": beneficiary_id,
+                "amount": "25.00",
+                "currency": "TZS",
+                "purpose_reference": "LICENCE-EXPIRES-BEFORE-APPROVAL",
+                "idempotency_key": "PAYOUT-EXPIRES-BEFORE-APPROVAL",
+                "allocations": [{"statement_id": statement_id, "amount": "25.00"}],
+            },
+        )
+        assert prepared.status_code == 201, prepared.json
+        payout_id = prepared.json["item"]["id"]
+
+        with app.app_context():
+            supplier = db.session.get(Supplier, __import__("uuid").UUID(supplier_id))
+            supplier.licence_valid_until = date.today() - __import__("datetime").timedelta(days=1)
+            db.session.commit()
+
+        reviewer = app.test_client()
+        with reviewer.session_transaction() as sess:
+            sess["user_id"] = manager_id
+            sess["company_id"] = company_id
+            sess["auth_version"] = 1
+        approval = reviewer.post(
+            f"/api/supplier-payouts/{payout_id}/approve-and-simulate"
+        )
+        assert approval.status_code == 409
+        assert "expired" in approval.json["error"]
+        with app.app_context():
+            payout = db.session.get(SupplierPayoutInstruction, __import__("uuid").UUID(payout_id))
+            assert payout.status == "pending_approval"
+            assert payout.approved_by_user_id is None
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
