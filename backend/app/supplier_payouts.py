@@ -792,6 +792,9 @@ def record_supplier_payment(user, supplier_id):
             for key, value in new_paid:
                 paid_statements[key] = paid_statements.get(key, Decimal("0")) + Decimal(str(value))
 
+        reserved_invoices, reserved_statements = _reserved_payout_balances(
+            company_id, invoice_ids, statement_ids
+        )
         for kind, source_id, allocation_amount in parsed:
             row = sources[(kind, source_id)]
             if kind == "invoice":
@@ -872,8 +875,12 @@ def supplier_invoice_balance(_user, invoice_id):
         "currency": invoice.currency, "invoice_total": str(invoice.total_amount),
         "credit_notes_total": str(credit or 0), "allocated_payments": str(allocated),
         "outstanding_amount": str(outstanding),
+        "reserved_for_payout": str(reserved_amount),
+        "available_to_pay": str(available),
+        "overpayment_amount": str(max(allocated - payable, Decimal("0"))),
         "payment_status": (
-            "not_payable" if invoice.match_status != "matched" or payable == 0 else
+            "not_payable" if invoice.match_status != "matched" or (payable == 0 and allocated == 0) else
+            "overpaid" if allocated > payable else
             "unpaid" if allocated == 0 else
             "paid" if allocated == payable else "partially_paid"
         ),
