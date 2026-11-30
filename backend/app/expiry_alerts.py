@@ -27,9 +27,6 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
     lock serializes overlapping runs; state changes and digest inserts commit
     together so retries cannot send duplicate lifecycle alerts.
     """
-    if session.get_bind().dialect.name != "postgresql":
-        # SQLite is supported for deterministic unit tests only.
-        pass
     today = today or datetime.now(EAT).date()
     companies = session.execute(
         select(Company.id, Company.expiry_warning_days, Company.is_active)
