@@ -14,6 +14,7 @@ from .models import (
     ConsignmentSettlementStatement,
     ConsignmentSupplierPayment,
     ConsignmentSupplierPaymentAllocation,
+    SupplierPayment,
     SupplierPaymentAllocation,
     SupplierConsignmentAgreement,
 )
@@ -128,6 +129,13 @@ def record_consignment_payment(user, agreement_id):
         notes = data.get("notes")
         if not isinstance(reference, str) or not reference.strip() or len(reference.strip()) > 120:
             raise ValueError("Payment reference is required and must be 120 characters or fewer.")
+        unified_duplicate = db.session.scalar(select(SupplierPayment.id).where(
+            SupplierPayment.company_id == company_id,
+            SupplierPayment.supplier_id == agreement.supplier_id,
+            SupplierPayment.payment_reference == reference.strip(),
+        ))
+        if unified_duplicate is not None:
+            raise ValueError("This payment reference is already recorded in the supplier payment ledger.")
         if not isinstance(method, str) or not method.strip() or len(method.strip()) > 40:
             raise ValueError("Payment method is required and must be 40 characters or fewer.")
         for field, value, limit in (("evidence reference", evidence, 500), ("notes", notes, 1000)):
