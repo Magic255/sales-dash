@@ -24,6 +24,7 @@ from .models import (
     SupplierInvoiceLine,
     SupplierCreditNote,
     SupplierCreditNoteLine,
+    SupplierConsignmentAgreement,
 )
 from .permissions import company_permission_required
 
@@ -244,6 +245,32 @@ def receive_purchase_order(user, purchase_order_id):
             raise ValueError("The supplier is no longer approved for new stock receipts.")
         delivery_note = _text(data, "delivery_note_reference", 120, required=True)
         invoice = _text(data, "supplier_invoice_reference", 120)
+        consignment_agreement = None
+        agreement_raw = data.get("consignment_agreement_id")
+        if agreement_raw not in (None, ""):
+            try:
+                agreement_id = UUID(str(agreement_raw))
+            except (TypeError, ValueError):
+                raise ValueError("Consignment agreement ID must be a valid UUID.") from None
+            consignment_agreement = db.session.scalar(
+                select(SupplierConsignmentAgreement).where(
+                    SupplierConsignmentAgreement.id == agreement_id,
+                    SupplierConsignmentAgreement.company_id == company_id,
+                    SupplierConsignmentAgreement.supplier_id == supplier.id,
+                ).with_for_update()
+            )
+            today = date.today()
+            if consignment_agreement is None:
+                raise ValueError("Consignment agreement does not belong to this supplier.")
+            if consignment_agreement.status != "active":
+                raise ValueError("Only active consignment agreements can receive stock.")
+            if consignment_agreement.currency != order.currency:
+                raise ValueError("Consignment agreement currency must match the purchase order.")
+            if consignment_agreement.effective_from > today or (
+                consignment_agreement.effective_until is not None
+                and consignment_agreement.effective_until < today
+            ):
+                raise ValueError("Consignment agreement is not effective on the receipt date.")
         raw_lines = data.get("lines")
         if not isinstance(raw_lines, list) or not raw_lines or len(raw_lines) > 200:
             raise ValueError("Add at least one receipt line.")
@@ -344,7 +371,11 @@ def receive_purchase_order(user, purchase_order_id):
             batch = StockBatch(
                 company_id=company_id, product_id=product.id, batch_code=batch_code,
                 expiry_date=expiry, serial_reference=serial_reference,
-                supplier_id=supplier.id, supplier_name=supplier.legal_name,
+                supplier_id=supplier.id,
+                consignment_agreement_id=(
+                    consignment_agreement.id if consignment_agreement else None
+                ),
+                supplier_name=supplier.legal_name,
                 supplier_invoice_reference=invoice, delivery_note_reference=delivery_note,
                 manufacturer_name=manufacturer, country_of_origin=origin,
                 certificate_reference=certificate_reference,
