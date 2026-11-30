@@ -43,7 +43,7 @@ def _app():
             country="TZ",
             authorised_categories=["general"],
             authorised_brands=["Synthetic Brand"],
-            authorised_territories=["tz"],
+            authorised_territories=["TZ"],
             licence_number="SYNTH-LIC-001",
             licence_issuer="Synthetic Authority",
             licence_valid_until=date.today() + timedelta(days=120),
@@ -62,6 +62,7 @@ def _app():
             currency="TZS",
             track_inventory=True,
             category_key="general",
+            market_country="TZ",
             created_by_user_id=admin.id,
         )
         db.session.add_all([supplier, product])
@@ -94,13 +95,13 @@ def _order(client, supplier_id, product_id, quantity="5.000"):
 
 
 def _receipt(client, order_id, line_id, delivery, quantity, batch,
-             serial_reference=None, certificate_reference=None):
+             serial_reference=None, certificate_reference=None, origin="TZ"):
     line = {
         "purchase_order_line_id": line_id,
         "quantity": quantity,
         "batch_code": batch,
         "manufacturer_name": "Synthetic Manufacturer",
-        "country_of_origin": "TZ",
+        "country_of_origin": origin,
     }
     if serial_reference:
         line["serial_reference"] = serial_reference
@@ -126,7 +127,7 @@ def test_purchase_order_supports_partial_receipts_and_quarantines_batches():
 
         first = _receipt(
             client, order["id"], line["id"], "DN-SYNTH-001", "2.000",
-            "BATCH-PO-001", certificate_reference="CERT-DUP-SYNTH-001",
+            "BATCH-PO-001", certificate_reference="CERT-DUP-SYNTH-001", origin="CN",
         )
         assert first.status_code == 201
         assert first.json["item"]["status"] == "partially_received"
