@@ -11,7 +11,8 @@ from .audit import record_audit_event
 from .auth import login_required
 from .extensions import db
 from .models import (
-    ConsignmentSettlementStatement, ConsignmentSupplierPaymentAllocation,
+    ConsignmentSettlementStatement, ConsignmentSupplierPayment,
+    ConsignmentSupplierPaymentAllocation,
     SupplierConsignmentAgreement, Supplier, SupplierBeneficiary,
     SupplierCreditNote, SupplierInvoice, SupplierPayment,
     SupplierPaymentAllocation, SupplierPayoutInstruction,
@@ -452,6 +453,13 @@ def record_supplier_payment(user, supplier_id):
             return jsonify({"error": "Only approved suppliers can receive recorded payments."}), 409
 
         reference = _text(data, "payment_reference", 120)
+        legacy_duplicate = db.session.scalar(select(ConsignmentSupplierPayment.id).where(
+            ConsignmentSupplierPayment.company_id == company_id,
+            ConsignmentSupplierPayment.supplier_id == supplier_id,
+            ConsignmentSupplierPayment.payment_reference == reference,
+        ))
+        if legacy_duplicate is not None:
+            raise ValueError("This payment reference is already recorded in the consignment payment ledger.")
         method = _text(data, "payment_method", 40)
         currency = _text(data, "currency", 3).upper()
         if len(currency) != 3 or not currency.isascii() or not currency.isalpha():
