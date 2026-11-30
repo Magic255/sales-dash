@@ -55,6 +55,7 @@ def record_audit_event(
         "supplier_payout_requested",
         "supplier_payout_approved",
         "supplier_payout_simulated",
+        "supplier_payout_cancelled",
         "supplier_payment_recorded",
         "supplier_approved",
         "supplier_restricted",
