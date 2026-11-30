@@ -14,6 +14,7 @@ from .models import (
     ConsignmentSettlementStatement,
     ConsignmentSupplierPayment,
     ConsignmentSupplierPaymentAllocation,
+    SupplierPaymentAllocation,
     SupplierConsignmentAgreement,
 )
 from .permissions import company_permission_required
