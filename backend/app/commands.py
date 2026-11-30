@@ -164,3 +164,55 @@ def register_commands(app):
 
         click.echo(f"Company {company_name} created for {email}.")
         click.echo("The administrator can now sign in and select the new company.")
+
+
+    @app.cli.command("provision-expiry-worker")
+    def provision_expiry_worker():
+        """Enable the pre-created least-privilege expiry worker database role."""
+        admin_url = app.config.get("ADMIN_DATABASE_URL")
+        if not admin_url:
+            raise click.ClickException(
+                "Set ADMIN_DATABASE_URL in a trusted operator environment."
+            )
+        password = click.prompt(
+            "Dedicated expiry worker password (use at least 32 characters)",
+            hide_input=True,
+            confirmation_prompt=True,
+        )
+        if len(password) < 32:
+            raise click.ClickException("The expiry worker password must be at least 32 characters.")
+
+        engine = create_engine(normalize_database_url(admin_url), pool_pre_ping=True)
+        try:
+            with engine.begin() as connection:
+                exists = connection.execute(
+                    text(
+                        "SELECT 1 FROM pg_catalog.pg_roles "
+                        "WHERE rolname = 'sales_dash_expiry_worker'"
+                    )
+                ).scalar()
+                if not exists:
+                    raise click.ClickException(
+                        "Run database migrations through 0025 before provisioning the worker."
+                    )
+                statement = connection.execute(
+                    text(
+                        "SELECT format("
+                        "'ALTER ROLE sales_dash_expiry_worker LOGIN PASSWORD %L', "
+                        ":password)"
+                    ),
+                    {"password": password},
+                ).scalar_one()
+                connection.exec_driver_sql(statement)
+                connection.exec_driver_sql(
+                    "ALTER ROLE sales_dash_expiry_worker "
+                    "NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION"
+                )
+        finally:
+            engine.dispose()
+
+        click.echo("Dedicated expiry worker login provisioned.")
+        click.echo(
+            "Store its PostgreSQL connection URL as EXPIRY_WORKER_DATABASE_URL "
+            "in the protected Cron Job environment; never use the database-owner URL."
+        )
