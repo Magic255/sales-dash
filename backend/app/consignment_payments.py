@@ -279,7 +279,14 @@ def consignment_statement_balance(_user, statement_id):
     allocated = _statement_balances(company_id, [statement.id]).get(
         statement.id, Decimal("0")
     )
-    payable = max(Decimal(statement.total_amount), Decimal("0"))
+    agreement = db.session.get(SupplierConsignmentAgreement, statement.agreement_id)
+    net_payables, credit_offsets, _ = consignment_net_payables(
+        company_id, agreement.supplier_id
+    )
+    payable = net_payables.get(
+        statement.id, max(Decimal(statement.total_amount), Decimal("0"))
+    )
+    credit_offset = credit_offsets.get(statement.id, Decimal("0"))
     reserved_row = db.session.execute(select(
         func.coalesce(func.sum(SupplierPayoutAllocation.amount), 0)
     ).join(
@@ -299,6 +306,8 @@ def consignment_statement_balance(_user, statement_id):
         "status": statement.status,
         "currency": statement.currency,
         "approved_amount": str(statement.total_amount),
+        "credit_offset": str(credit_offset),
+        "net_payable": str(payable),
         "allocated_amount": str(allocated),
         "outstanding_amount": str(outstanding),
         "reserved_for_payout": str(reserved),
