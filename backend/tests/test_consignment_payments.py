@@ -123,3 +123,88 @@ def test_payment_rejects_draft_and_negative_credit_statements():
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_supplier_payment_can_allocate_statement_and_prevents_double_payment():
+    from app.models import SupplierPayment, SupplierPaymentAllocation
+
+    app, client, (company_id, agreement_id, statement_id) = _client()
+    try:
+        with app.app_context():
+            agreement = db.session.get(SupplierConsignmentAgreement, agreement_id)
+            supplier_id = str(agreement.supplier_id)
+        payload = {
+            "payment_reference": "SUPPLIER-PAY-001",
+            "payment_date": date.today().isoformat(),
+            "payment_method": "bank_transfer",
+            "currency": "TZS",
+            "amount": "40.00",
+            "allocations": [{"statement_id": statement_id, "amount": "40.00"}],
+        }
+        recorded = client.post(
+            f"/api/suppliers/{supplier_id}/payments", json=payload
+        )
+        assert recorded.status_code == 201, recorded.json
+        assert recorded.json["item"]["allocations"][0]["statement_id"] == statement_id
+
+        balance = client.get(f"/api/consignment-settlements/{statement_id}/balance")
+        assert balance.status_code == 200
+        assert balance.json["allocated_amount"] == "40.00"
+        assert balance.json["outstanding_amount"] == "60.00"
+        assert balance.json["payment_status"] == "partially_paid"
+
+        over = dict(payload)
+        over["payment_reference"] = "SUPPLIER-PAY-002"
+        over["amount"] = "60.01"
+        over["allocations"] = [{"statement_id": statement_id, "amount": "60.01"}]
+        rejected = client.post(
+            f"/api/suppliers/{supplier_id}/payments", json=over
+        )
+        assert rejected.status_code == 400
+        assert "outstanding balance" in rejected.json["error"]
+
+        legacy_over = client.post(
+            f"/api/consignment-agreements/{agreement_id}/payments",
+            json={
+                "payment_reference": "LEGACY-OVER-001",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "cash",
+                "amount": "60.01",
+                "allocations": [{"statement_id": statement_id, "amount": "60.01"}],
+            },
+        )
+        assert legacy_over.status_code == 400
+        with app.app_context():
+            assert db.session.query(SupplierPayment).count() == 1
+            assert db.session.query(SupplierPaymentAllocation).count() == 1
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_supplier_payment_requires_full_allocation_and_rejects_credit_statement():
+    app, client, (_company_id, agreement_id, statement_id) = _client()
+    try:
+        with app.app_context():
+            supplier_id = str(db.session.get(SupplierConsignmentAgreement, agreement_id).supplier_id)
+            statement = db.session.get(ConsignmentSettlementStatement, statement_id)
+            statement.total_amount = Decimal("-5.00")
+            db.session.commit()
+        response = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "CREDIT-STATEMENT-PAY",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "currency": "TZS",
+                "amount": "1.00",
+                "allocations": [{"statement_id": statement_id, "amount": "1.00"}],
+            },
+        )
+        assert response.status_code == 400
+        assert "credit statements" in response.json["error"]
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
