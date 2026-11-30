@@ -80,6 +80,8 @@ def upgrade():
         sa.CheckConstraint("approved_by_user_id IS NULL OR approved_by_user_id <> created_by_user_id",name="supplier_payout_no_self_approval"),
         sa.CheckConstraint("(status IN ('pending_approval','cancelled') AND approved_by_user_id IS NULL) OR (status IN ('approved','simulated_success') AND approved_by_user_id IS NOT NULL)",name="supplier_payout_approval_consistent"),
     ])
+    op.execute("GRANT UPDATE (status, verified_by_user_id, verified_at) ON supplier_beneficiaries TO sales_dash_app")
+    op.execute("GRANT UPDATE (status, approved_by_user_id, approved_at, provider_transaction_id, simulated) ON supplier_payout_instructions TO sales_dash_app")
     op.create_index("ix_supplier_payouts_company_supplier_date","supplier_payout_instructions",["company_id","supplier_id","created_at"])
     op.drop_constraint("event_type_is_supported","audit_logs",type_="check")
     op.create_check_constraint("event_type_is_supported","audit_logs",EVENTS)
