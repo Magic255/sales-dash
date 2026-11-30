@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
+import re
 from uuid import UUID
 
 from flask import Blueprint, jsonify, request, session
@@ -43,6 +44,27 @@ def _text(data, key, limit, required=True):
     value = value.strip()
     if (required and not value) or len(value) > limit:
         raise ValueError(f"{key.replace('_', ' ').capitalize()} is invalid.")
+    return value
+
+
+
+def _masked_destination(data):
+    value = _text(data, "destination_masked", 160)
+    digits = sum(character.isdigit() for character in value)
+    has_mask = (
+        any(marker in value for marker in ("*", "•", "●"))
+        or re.search(r"[xX]{2,}", value) is not None
+        or re.search(
+            r"\\b(?:ending|ends\\s+in)\\s*[:#-]?\\s*\\d{1,4}\\b",
+            value,
+            re.IGNORECASE,
+        )
+    )
+    if not has_mask or digits > 4:
+        raise ValueError(
+            "Enter only a masked destination reference, such as 'Account ending 1234'. "
+            "Full bank-account or wallet numbers are not accepted."
+        )
     return value
 
 
@@ -183,7 +205,7 @@ def create_beneficiary(user, supplier_id):
             channel=channel,
             provider_name=_text(data, "provider_name", 80),
             beneficiary_name=_text(data, "beneficiary_name", 160),
-            destination_masked=_text(data, "destination_masked", 160),
+            destination_masked=_masked_destination(data),
             currency=currency,
             status="pending_verification",
             created_by_user_id=user.id,
