@@ -55,10 +55,11 @@ def _client():
         db.session.add(statement)
         db.session.commit()
         ids = (str(company.id), str(agreement.id), str(statement.id))
+        user_id = str(user.id)
     client = app.test_client()
     # Set an authenticated test session with a real company membership.
     with client.session_transaction() as sess:
-        sess["user_id"] = str(user.id)
+        sess["user_id"] = user_id
         sess["company_id"] = ids[0]
         sess["auth_version"] = 1
     return app, client, ids
