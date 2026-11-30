@@ -413,8 +413,6 @@ def create_consignment_settlement(user, agreement_id):
             sold_quantity = sold_by_batch.get(batch_id, Decimal("0"))
             voided_quantity = voided_by_batch.get(batch_id, Decimal("0"))
             net_quantity = sold_quantity - voided_quantity
-            if net_quantity == 0:
-                continue
             if batch_id not in costs:
                 raise ValueError(
                     "A sold consigned batch has no matched purchase-order receipt cost."
