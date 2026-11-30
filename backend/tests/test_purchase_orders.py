@@ -229,3 +229,23 @@ def test_duplicate_serial_number_is_rejected_across_partial_receipts():
             db.session.remove()
             db.drop_all()
 
+
+
+def test_purchase_order_rejects_supplier_outside_product_destination_market():
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        with app.app_context():
+            product = db.session.get(Product, UUID(product_id))
+            product.market_country = "KE"
+            db.session.commit()
+        client = app.test_client()
+        _login(client, company_id)
+        response = _order(client, supplier_id, product_id)
+        assert response.status_code == 400
+        assert "destination market" in response.json["error"]
+        with app.app_context():
+            assert db.session.query(PurchaseOrder).count() == 0
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
