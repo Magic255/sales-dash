@@ -520,7 +520,7 @@ class AppNotification(db.Model):
         CheckConstraint(
             "notification_type IN ('discount_approval_requested', "
             "'discount_approval_decided', 'inventory_batch_expiring', "
-            "'inventory_batch_expired')",
+            "'inventory_batch_expired', 'inventory_expiry_digest')",
             name="notification_type_is_supported",
         ),
         CheckConstraint("length(trim(title)) > 0", name="title_not_empty"),
@@ -545,6 +545,36 @@ class AppNotification(db.Model):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+
+class InventoryExpiryAlertState(db.Model):
+    """Last observed lifecycle state for one company-owned stock batch."""
+
+    __tablename__ = "inventory_expiry_alert_states"
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ["company_id", "batch_id"],
+            ["stock_batches.company_id", "stock_batches.id"],
+            ondelete="CASCADE",
+            name="fk_expiry_alert_states_batch_same_company",
+        ),
+        CheckConstraint(
+            "alert_state IN ('inactive', 'available', 'expiring_soon', 'expired')",
+            name="expiry_alert_state_supported",
+        ),
+        db.Index(
+            "ix_expiry_alert_states_company_state", "company_id", "alert_state"
+        ),
+    )
+
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    batch_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    alert_state: Mapped[str] = mapped_column(String(20), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(),
+        onupdate=utc_now,
     )
 
 
