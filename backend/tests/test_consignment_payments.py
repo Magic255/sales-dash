@@ -1,7 +1,6 @@
 
 from datetime import date
 from decimal import Decimal
-from uuid import uuid4
 
 from app import create_app
 from app.extensions import db
@@ -21,18 +20,20 @@ def _client():
     with app.app_context():
         db.create_all()
         user = User(email="pay-admin@example.test", email_verified=True)
+        reviewer = User(email="pay-reviewer@example.test", email_verified=True)
         company = Company(name="Payment Test", slug="payment-test")
-        db.session.add_all([user, company])
+        db.session.add_all([user, reviewer, company])
         db.session.flush()
-        db.session.add(CompanyMembership(
-            user_id=user.id, company_id=company.id, role="admin", status="active"
-        ))
+        db.session.add_all([
+            CompanyMembership(user_id=user.id, company_id=company.id, role="admin", status="active"),
+            CompanyMembership(user_id=reviewer.id, company_id=company.id, role="manager", status="active"),
+        ])
         supplier = Supplier(
             company_id=company.id, legal_name="Payment Supplier", country="TZ",
             authorised_categories=["general"], authorised_brands=["Example"],
             authorised_territories=["tz"], licence_number="PAY-LIC-1",
             licence_issuer="Synthetic Authority", licence_valid_until=date.today(),
-            submitted_by_user_id=user.id, reviewed_by_user_id=user.id,
+            submitted_by_user_id=user.id, reviewed_by_user_id=reviewer.id,
             status="approved",
         )
         db.session.add(supplier)
