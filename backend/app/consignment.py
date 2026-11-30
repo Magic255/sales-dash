@@ -232,7 +232,7 @@ def consignment_stock_report(_user, agreement_id):
 
 from datetime import datetime, timezone
 from decimal import ROUND_HALF_UP
-from sqlalchemy import and_
+from sqlalchemy import and_, or_
 
 from .models import (
     ConsignmentSettlementLine,
@@ -269,7 +269,7 @@ def _settlement_json(statement, include_lines=False):
             "product_id": str(line.product_id),
             "sold_quantity": str(line.sold_quantity),
             "voided_quantity": str(line.voided_quantity),
-            "net_sold_quantity": str(line.sold_quantity),
+            "net_sold_quantity": str(line.sold_quantity - line.voided_quantity),
             "unit_cost": str(line.unit_cost),
             "line_total": str(line.line_total),
         } for line in lines]
@@ -359,24 +359,33 @@ def create_consignment_settlement(user, agreement_id):
         ).where(
             StockMovement.company_id == company_id,
             StockBatch.consignment_agreement_id == agreement.id,
-            StockMovement.movement_type.in_(("sold", "returned")),
-            Sale.sale_date >= period_start,
-            Sale.sale_date <= period_end,
+            or_(
+                and_(
+                    StockMovement.movement_type == "sold",
+                    Sale.sale_date >= period_start,
+                    Sale.sale_date <= period_end,
+                ),
+                and_(
+                    StockMovement.movement_type == "returned",
+                    func.date(StockMovement.created_at) >= period_start.isoformat(),
+                    func.date(StockMovement.created_at) <= period_end.isoformat(),
+                    Sale.status == "void",
+                ),
+            ),
         ).group_by(
             StockMovement.batch_id,
             StockMovement.movement_type,
-            Sale.status,
         )).all()
 
         sold_by_batch = {}
         voided_by_batch = {}
-        for batch_id, movement_type, sale_status, quantity in movement_rows:
+        for batch_id, movement_type, _sale_status, quantity in movement_rows:
             amount = Decimal(str(quantity or 0))
-            if movement_type == "sold" and sale_status == "completed":
+            if movement_type == "sold":
                 sold_by_batch[batch_id] = sold_by_batch.get(
                     batch_id, Decimal("0")
                 ) + amount
-            elif movement_type == "returned" and sale_status == "void":
+            elif movement_type == "returned":
                 voided_by_batch[batch_id] = voided_by_batch.get(
                     batch_id, Decimal("0")
                 ) + amount
@@ -408,14 +417,15 @@ def create_consignment_settlement(user, agreement_id):
         for batch_id in sorted(batch_ids, key=str):
             sold_quantity = sold_by_batch.get(batch_id, Decimal("0"))
             voided_quantity = voided_by_batch.get(batch_id, Decimal("0"))
-            if sold_quantity <= 0:
+            net_quantity = sold_quantity - voided_quantity
+            if net_quantity == 0:
                 continue
             if batch_id not in costs:
                 raise ValueError(
                     "A sold consigned batch has no matched purchase-order receipt cost."
                 )
             unit_cost = costs[batch_id]
-            line_total = (sold_quantity * unit_cost).quantize(
+            line_total = (net_quantity * unit_cost).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
             lines.append(ConsignmentSettlementLine(
