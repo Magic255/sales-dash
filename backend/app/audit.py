@@ -49,7 +49,7 @@ def record_audit_event(
         "product_compliance_evidence_uploaded",
         "product_compliance_evidence_downloaded",
         "product_compliance_not_required_release",
-        "supplier_created",
+        "supplier_created",\n        "supplier_beneficiary_created",\n        "supplier_beneficiary_verified",\n        "supplier_payout_requested",\n        "supplier_payout_approved",\n        "supplier_payout_simulated",
         "supplier_approved",
         "supplier_restricted",
         "supplier_suspended",
