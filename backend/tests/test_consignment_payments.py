@@ -1,5 +1,5 @@
 
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import Decimal
 
 from app import create_app
@@ -246,12 +246,12 @@ def test_pending_payout_reserves_balance_and_simulation_releases_without_payment
                 beneficiary_name="Payment Supplier", destination_masked="****1234",
                 currency="TZS", status="verified",
                 created_by_user_id=manager.user_id,
-                verified_by_user_id=admin.user_id, verified_at=db.func.now(),
+                verified_by_user_id=admin.user_id, verified_at=datetime.now(timezone.utc),
             )
             db.session.add(beneficiary)
             db.session.commit()
             beneficiary_id = str(beneficiary.id)
-            maker_id, reviewer_id = str(admin.user_id), str(manager.user_id)
+            reviewer_id = str(manager.user_id)
 
         payout = client.post(
             f"/api/suppliers/{supplier_id}/payouts",
