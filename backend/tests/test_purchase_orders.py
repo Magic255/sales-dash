@@ -749,6 +749,14 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
         assert approved.json["item"]["status"] == "approved"
         assert approved.json["item"]["total_amount"] == "-20.00"
         assert approved.json["item"]["approved_by_user_id"] is not None
+
+        stock_report = client.get(
+            f"/api/consignment-agreements/{agreement['id']}/stock"
+        )
+        assert stock_report.status_code == 200
+        assert stock_report.json["settlement_status"] == "approved_not_paid"
+        assert stock_report.json["settlement_statement_count"] == 2
+        assert stock_report.json["approved_statement_total"] == "0.00"
     finally:
         with app.app_context():
             db.session.remove()
