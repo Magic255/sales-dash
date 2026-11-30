@@ -864,3 +864,45 @@ def test_supplier_invoice_payment_balance_is_net_of_credit_notes():
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_credit_note_after_payment_flags_supplier_invoice_overpaid():
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        order = _order(client, supplier_id, product_id, quantity="2.000").json["item"]
+        line_id = order["lines"][0]["id"]
+        _receipt(
+            client, order["id"], line_id, "DN-PAY-AFTER-CREDIT", "2.000",
+            "BATCH-PAY-AFTER-CREDIT",
+        )
+        invoice = _supplier_invoice(
+            client, order["id"], line_id, "INV-PAY-AFTER-CREDIT", "2.000"
+        ).json["item"]
+        payment = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-BEFORE-CREDIT",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "currency": "TZS",
+                "amount": "20.00",
+                "allocations": [{"invoice_id": invoice["id"], "amount": "20.00"}],
+            },
+        )
+        assert payment.status_code == 201, payment.json
+        credit = _supplier_credit_note(
+            client, invoice["id"], "CN-AFTER-PAYMENT", "pricing_adjustment",
+            invoice["lines"][0]["id"], "0", "5.00",
+        )
+        assert credit.status_code == 201
+        balance = client.get(f"/api/supplier-invoices/{invoice['id']}/balance")
+        assert balance.status_code == 200
+        assert balance.json["payment_status"] == "overpaid"
+        assert balance.json["overpayment_amount"] == "5.00"
+        assert balance.json["outstanding_amount"] == "0.00"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
