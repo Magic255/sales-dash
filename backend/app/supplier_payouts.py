@@ -567,6 +567,7 @@ def supplier_obligations(_user, supplier_id):
             "period_end": row.period_end.isoformat(), "currency": row.currency,
             "statement_total": str(row.total_amount),
             "credit_offset": str(statement_credit_offsets.get(row.id, Decimal("0"))),
+            "credit_balance": str(max(-Decimal(row.total_amount), Decimal("0"))),
             "net_payable": str(net_payable), "recorded_payments": str(allocated),
             "outstanding": str(outstanding), "reserved_for_payout": str(reserved),
             "available_to_pay": str(available),
