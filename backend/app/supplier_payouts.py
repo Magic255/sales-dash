@@ -126,6 +126,52 @@ def _payout_json(item):
     }
 
 
+def _existing_payout_response(
+    company_id, key, supplier_id, beneficiary_id, amount, currency, purpose, user_id, parsed
+):
+    existing = db.session.scalar(
+        select(SupplierPayoutInstruction).where(
+            SupplierPayoutInstruction.company_id == company_id,
+            SupplierPayoutInstruction.idempotency_key == key,
+        )
+    )
+    if existing is None:
+        return None
+
+    existing_rows = db.session.scalars(
+        select(SupplierPayoutAllocation).where(
+            SupplierPayoutAllocation.company_id == company_id,
+            SupplierPayoutAllocation.payout_id == existing.id,
+        )
+    ).all()
+    requested_allocations = sorted(
+        (kind, str(source_id), allocation_amount)
+        for kind, source_id, allocation_amount in parsed
+    )
+    stored_allocations = sorted(
+        (
+            "invoice" if row.invoice_id else "statement",
+            str(row.invoice_id or row.statement_id),
+            Decimal(row.amount),
+        )
+        for row in existing_rows
+    )
+    matches = (
+        existing.supplier_id == supplier_id
+        and existing.beneficiary_id == beneficiary_id
+        and existing.amount == amount
+        and existing.currency == currency
+        and existing.purpose_reference == purpose
+        and existing.created_by_user_id == user_id
+        and stored_allocations == requested_allocations
+    )
+    if not matches:
+        return jsonify(
+            {"error": "This idempotency key was already used for a different payout request."}
+        ), 409
+    return jsonify({"item": _payout_json(existing)}), 200
+
+
 def _reserved_payout_balances(company_id, invoice_ids=None, statement_ids=None):
     invoice_reserved, statement_reserved = {}, {}
     active_statuses = ("pending_approval", "approved")
@@ -305,11 +351,6 @@ def request_supplier_payout(user, supplier_id):
         )
         if supplier is None:
             return jsonify({"error": "Supplier not found."}), 404
-        if not _supplier_is_currently_approved(supplier):
-            return jsonify(
-                {"error": "Supplier approval is expired or its review is overdue."}
-            ), 409
-
         beneficiary_id = UUID(_text(data, "beneficiary_id", 36))
         beneficiary = db.session.scalar(
             select(SupplierBeneficiary)
@@ -320,13 +361,11 @@ def request_supplier_payout(user, supplier_id):
             )
             .with_for_update()
         )
-        if beneficiary is None or beneficiary.status != "verified":
-            return jsonify({"error": "A verified beneficiary for this supplier is required."}), 409
+        if beneficiary is None:
+            return jsonify({"error": "A beneficiary for this supplier is required."}), 409
 
         amount = _payment_money(data.get("amount"), "Payout amount")
         currency = _text(data, "currency", 3).upper()
-        if currency != beneficiary.currency:
-            return jsonify({"error": "Payout currency must match the verified beneficiary."}), 409
         key = _text(data, "idempotency_key", 120)
         purpose = _text(data, "purpose_reference", 160)
         payload = data.get("allocations")
@@ -361,6 +400,21 @@ def request_supplier_payout(user, supplier_id):
             )
         if sum((row[2] for row in parsed), Decimal("0")) != amount:
             raise ValueError("Payout amount must equal the sum of its payable allocations.")
+
+        replay = _existing_payout_response(
+            company_id, key, supplier_id, beneficiary_id, amount, currency, purpose, user.id, parsed
+        )
+        if replay is not None:
+            return replay
+
+        if not _supplier_is_currently_approved(supplier):
+            return jsonify(
+                {"error": "Supplier approval is expired or its review is overdue."}
+            ), 409
+        if beneficiary.status != "verified":
+            return jsonify({"error": "A verified beneficiary for this supplier is required."}), 409
+        if currency != beneficiary.currency:
+            return jsonify({"error": "Payout currency must match the verified beneficiary."}), 409
 
         invoice_ids = [source_id for kind, source_id, _ in parsed if kind == "invoice"]
         statement_ids = [source_id for kind, source_id, _ in parsed if kind == "statement"]
