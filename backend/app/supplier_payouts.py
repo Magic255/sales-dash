@@ -632,7 +632,8 @@ def supplier_invoice_balance(_user, invoice_id):
         SupplierPaymentAllocation.company_id == company_id,
         SupplierPaymentAllocation.invoice_id == invoice.id,
     ))
-    payable = (max(Decimal(invoice.total_amount) - Decimal(str(credit or 0)), Decimal("0"))\n               if invoice.match_status == "matched" else Decimal("0"))
+    payable = (max(Decimal(invoice.total_amount) - Decimal(str(credit or 0)), Decimal("0"))
+               if invoice.match_status == "matched" else Decimal("0"))
     allocated = Decimal(str(paid or 0))
     outstanding = max(payable - allocated, Decimal("0"))
     return jsonify({
