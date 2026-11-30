@@ -55,7 +55,7 @@ def _masked_destination(data):
         any(marker in value for marker in ("*", "•", "●"))
         or re.search(r"[xX]{2,}", value) is not None
         or re.search(
-            r"\\b(?:ending|ends\\s+in)\\s*[:#-]?\\s*\\d{1,4}\\b",
+            r"\b(?:ending|ends\s+in)\s*[:#-]?\s*\d{1,4}\b",
             value,
             re.IGNORECASE,
         )
