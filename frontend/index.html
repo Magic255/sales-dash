@@ -387,6 +387,9 @@
             <input id="company-settings-salesperson-limit" type="number" min="0" max="100" step="0.01" required>
             <label for="company-settings-manager-limit">Manager discount limit (%)</label>
             <input id="company-settings-manager-limit" type="number" min="0" max="100" step="0.01" required>
+            <label for="company-settings-expiry-warning-days">Expiry warning window (days)</label>
+            <input id="company-settings-expiry-warning-days" type="number" min="1" max="180" step="1" value="30" required>
+            <p class="panel-copy">This is only an alert window. Each stock batch keeps its own actual expiry date.</p>
             <button type="submit" class="primary-button">Save company settings</button>
           </form>
           <p id="company-settings-message" class="form-message" role="status" aria-live="polite"></p>
