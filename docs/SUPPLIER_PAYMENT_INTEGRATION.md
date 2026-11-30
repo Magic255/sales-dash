@@ -146,3 +146,17 @@ payments and active reservations. Cancellation and successful offline
 simulation release the reservation. The payment ledger still changes only when
 a completed payment is manually recorded; a simulator result is never treated
 as a payment.
+
+
+## Purchasing workspace screens
+
+The Purchasing workspace now exposes the supplier-wide beneficiary and payout
+workflow alongside the completed-payment ledger. Staff can add a masked bank
+or mobile-money destination, request independent verification, prepare payout
+instructions against available invoice or consignment balances, and review or
+cancel pending instructions. A different company member can approve an
+instruction in the offline simulator. The interface and API reject unmasked
+destination numbers; use only a display reference such as "Account ending
+1234". No full account number, wallet PIN, OTP, provider credential, or actual
+payment instruction is collected. The simulator remains non-financial and
+does not settle supplier balances.
