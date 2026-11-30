@@ -442,3 +442,45 @@ def test_negative_consignment_credit_offsets_a_later_statement_before_payment():
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_later_approved_credit_flags_previously_paid_consignment_statement_overpaid():
+    app, client, (company_id, agreement_id, statement_id) = _client()
+    try:
+        with app.app_context():
+            supplier_id = str(db.session.get(SupplierConsignmentAgreement, agreement_id).supplier_id)
+        paid = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-BEFORE-CONSIGN-CREDIT",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer", "currency": "TZS",
+                "amount": "100.00",
+                "allocations": [{"statement_id": statement_id, "amount": "100.00"}],
+            },
+        )
+        assert paid.status_code == 201, paid.json
+        with app.app_context():
+            user = db.session.query(CompanyMembership).filter_by(
+                company_id=company_id, role="admin"
+            ).one()
+            credit = ConsignmentSettlementStatement(
+                company_id=company_id, agreement_id=agreement_id,
+                period_start=date.fromordinal(date.today().toordinal() - 1),
+                period_end=date.fromordinal(date.today().toordinal() - 1),
+                currency="TZS", status="approved", total_amount=Decimal("-25.00"),
+                created_by_user_id=user.user_id, approved_by_user_id=user.user_id,
+                approved_at=datetime.now(timezone.utc),
+            )
+            db.session.add(credit)
+            db.session.commit()
+        balance = client.get(f"/api/consignment-settlements/{statement_id}/balance")
+        assert balance.status_code == 200
+        assert balance.json["net_payable"] == "75.00"
+        assert balance.json["outstanding_amount"] == "0.00"
+        assert balance.json["overpayment_amount"] == "25.00"
+        assert balance.json["payment_status"] == "overpaid"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
