@@ -304,10 +304,11 @@ def test_expiry_worker_can_dispatch_companies_but_only_read_selected_tenant_inve
                 assert product_b_id not in visible_products
 
                 with pytest.raises(DBAPIError):
-                    db.session.execute(
-                        text("UPDATE products SET name = 'not allowed' WHERE id = :id"),
-                        {"id": str(product_a_id)},
-                    )
+                    with db.session.begin_nested():
+                        db.session.execute(
+                            text("UPDATE products SET name = 'not allowed' WHERE id = :id"),
+                            {"id": str(product_a_id)},
+                        )
         finally:
             db.session.rollback()
             db.session.execute(
