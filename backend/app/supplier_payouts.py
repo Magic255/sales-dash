@@ -333,6 +333,9 @@ def request_supplier_payout(user, supplier_id):
         reserved_invoices, reserved_statements = _reserved_payout_balances(
             company_id, invoice_ids, statement_ids
         )
+        statement_net_payables, _, _ = consignment_net_payables(
+            company_id, supplier_id
+        )
         for kind, source_id, allocation_amount in parsed:
             row = sources[(kind, source_id)]
             if kind == "invoice":
@@ -343,9 +346,6 @@ def request_supplier_payout(user, supplier_id):
                 already_paid = paid_invoices.get(source_id, Decimal("0"))
                 reserved = reserved_invoices.get(source_id, Decimal("0"))
             else:
-                statement_net_payables, _, _ = consignment_net_payables(
-                    company_id, supplier_id
-                )
                 payable = statement_net_payables.get(
                     source_id, max(Decimal(row.total_amount), Decimal("0"))
                 )
@@ -827,7 +827,9 @@ def record_supplier_payment(user, supplier_id):
                 already_paid = paid_invoices.get(source_id, Decimal("0"))
                 reserved = reserved_invoices.get(source_id, Decimal("0"))
             else:
-                payable = Decimal(row.total_amount)
+                payable = statement_net_payables.get(
+                    source_id, max(Decimal(row.total_amount), Decimal("0"))
+                )
                 already_paid = paid_statements.get(source_id, Decimal("0"))
                 reserved = reserved_statements.get(source_id, Decimal("0"))
             outstanding = max(payable - already_paid - reserved, Decimal("0"))
