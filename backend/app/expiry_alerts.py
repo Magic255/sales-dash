@@ -42,10 +42,11 @@ def run_daily_expiry_digest(session: Session, today: date | None = None) -> dict
     digests = 0
     for company_id, warning_days, company_active in companies:
         with session.begin():
-            session.execute(
-                text("SELECT set_config('app.current_company_id', :company_id, true)"),
-                {"company_id": str(company_id)},
-            )
+            if session.get_bind().dialect.name == "postgresql":
+                session.execute(
+                    text("SELECT set_config('app.current_company_id', :company_id, true)"),
+                    {"company_id": str(company_id)},
+                )
             if session.get_bind().dialect.name == "postgresql":
                 session.execute(
                     text(
