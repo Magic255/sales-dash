@@ -1,16 +1,21 @@
 """Supplier consignment agreements and batch-level ownership reporting."""
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from flask import Blueprint, jsonify, request, session
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from .audit import record_audit_event
 from .auth import login_required
 from .extensions import db
 from .models import (
+    ConsignmentSettlementLine,
+    ConsignmentSettlementStatement,
+    PurchaseOrderLine,
+    PurchaseOrderReceiptLine,
+    Sale,
     StockBatch,
     StockMovement,
     Supplier,
@@ -229,19 +234,6 @@ def consignment_stock_report(_user, agreement_id):
         },
         "settlement_status": "not_settled",
     })
-
-from datetime import datetime, timedelta, timezone
-from decimal import ROUND_HALF_UP
-from sqlalchemy import and_, or_
-
-from .models import (
-    ConsignmentSettlementLine,
-    ConsignmentSettlementStatement,
-    PurchaseOrderLine,
-    PurchaseOrderReceiptLine,
-    Sale,
-)
-
 
 def _settlement_json(statement, include_lines=False):
     result = {
