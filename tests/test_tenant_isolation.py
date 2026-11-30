@@ -233,14 +233,9 @@ def test_sales_domain_rls_filters_and_rejects_cross_company_writes(postgres_app)
             db.session.execute(
                 text(
                     "DELETE FROM users WHERE id IN "
-                    "(CAST(:user_a AS uuid), CAST(:user_b AS uuid), "
-                    "CAST(:user_salesperson AS uuid))"
+                    "(CAST(:user_a AS uuid), CAST(:user_b AS uuid))"
                 ),
-                {
-                    "user_a": str(user_a_id),
-                    "user_b": str(user_b_id),
-                    "user_salesperson": str(salesperson_id),
-                },
+                {"user_a": str(user_a_id), "user_b": str(user_b_id)},
             )
             db.session.commit()
 
@@ -367,8 +362,13 @@ def test_expiry_worker_can_dispatch_companies_but_only_read_selected_tenant_inve
             db.session.execute(
                 text(
                     "DELETE FROM users WHERE id IN "
-                    "(CAST(:user_a AS uuid), CAST(:user_b AS uuid))"
+                    "(CAST(:user_a AS uuid), CAST(:user_b AS uuid), "
+                    "CAST(:user_salesperson AS uuid))"
                 ),
-                {"user_a": str(user_a_id), "user_b": str(user_b_id)},
+                {
+                    "user_a": str(user_a_id),
+                    "user_b": str(user_b_id),
+                    "user_salesperson": str(salesperson_id),
+                },
             )
             db.session.commit()
