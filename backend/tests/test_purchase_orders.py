@@ -7,9 +7,9 @@ from argon2 import PasswordHasher
 from app import create_app
 from app.extensions import db
 from app.models import (
-    Company, CompanyMembership, Product, PurchaseOrder, PurchaseOrderLine,
+    Company, CompanyMembership, Customer, Product, PurchaseOrder, PurchaseOrderLine,
     PurchaseOrderReceipt, PurchaseOrderReceiptLine, StockBatch, StockMovement,
-    Supplier, SupplierInvoice, SupplierCreditNote, User,
+    Sale, Supplier, SupplierInvoice, SupplierCreditNote, User,
 )
 
 
@@ -581,6 +581,138 @@ def test_consignment_agreement_tracks_supplier_owned_receipts_and_blocks_closed_
             assert db.session.query(StockBatch).filter_by(
                 batch_code="BATCH-CONSIGN-CLOSED-001"
             ).count() == 0
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_consignment_settlement_snapshots_completed_sales_and_approves_without_payment():
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        agreement_response = client.post(
+            f"/api/suppliers/{supplier_id}/consignment-agreements",
+            json={
+                "agreement_reference": "CONSIGN-SETTLE-001",
+                "effective_from": date.today().isoformat(),
+                "currency": "TZS",
+            },
+        )
+        assert agreement_response.status_code == 201
+        agreement = agreement_response.json["item"]
+        order_response = _order(client, supplier_id, product_id, quantity="4.000")
+        assert order_response.status_code == 201
+        order = order_response.json["item"]
+        receipt = client.post(
+            f"/api/purchase-orders/{order['id']}/receipts",
+            json={
+                "delivery_note_reference": "DN-SETTLE-001",
+                "consignment_agreement_id": agreement["id"],
+                "lines": [{
+                    "purchase_order_line_id": order["lines"][0]["id"],
+                    "quantity": "4.000",
+                    "batch_code": "BATCH-SETTLE-001",
+                    "manufacturer_name": "Synthetic Manufacturer",
+                    "country_of_origin": "TZ",
+                }],
+            },
+        )
+        assert receipt.status_code == 201
+
+        with app.app_context():
+            company = db.session.query(Company).filter_by(id=UUID(company_id)).one()
+            actor = db.session.query(User).filter_by(
+                email="po-admin@example.test"
+            ).one()
+            product = db.session.query(Product).filter_by(id=UUID(product_id)).one()
+            batch = db.session.query(StockBatch).filter_by(
+                batch_code="BATCH-SETTLE-001"
+            ).one()
+            customer = Customer(
+                company_id=company.id,
+                name="Synthetic settlement customer",
+                created_by_user_id=actor.id,
+            )
+            db.session.add(customer)
+            db.session.flush()
+            completed_sale = Sale(
+                company_id=company.id,
+                sale_number="SALE-CONSIGN-COMPLETE",
+                customer_id=customer.id,
+                salesperson_user_id=actor.id,
+                created_by_user_id=actor.id,
+                status="completed",
+                sale_date=date.today(),
+                currency="TZS",
+                subtotal="40.00",
+                total_amount="40.00",
+            )
+            void_sale = Sale(
+                company_id=company.id,
+                sale_number="SALE-CONSIGN-VOID",
+                customer_id=customer.id,
+                salesperson_user_id=actor.id,
+                created_by_user_id=actor.id,
+                status="void",
+                sale_date=date.today(),
+                currency="TZS",
+                subtotal="20.00",
+                total_amount="20.00",
+            )
+            db.session.add_all([completed_sale, void_sale])
+            db.session.flush()
+            db.session.add_all([
+                StockMovement(
+                    company_id=company.id, product_id=product.id, batch_id=batch.id,
+                    actor_user_id=actor.id, movement_type="sold", quantity="2.000",
+                    reason="Synthetic completed consignment sale",
+                    reference=completed_sale.sale_number,
+                ),
+                StockMovement(
+                    company_id=company.id, product_id=product.id, batch_id=batch.id,
+                    actor_user_id=actor.id, movement_type="sold", quantity="1.000",
+                    reason="Synthetic sale subsequently voided",
+                    reference=void_sale.sale_number,
+                ),
+                StockMovement(
+                    company_id=company.id, product_id=product.id, batch_id=batch.id,
+                    actor_user_id=actor.id, movement_type="returned", quantity="1.000",
+                    reason="Synthetic void reversal",
+                    reference=void_sale.sale_number,
+                ),
+            ])
+            db.session.commit()
+
+        period = date.today().isoformat()
+        created = client.post(
+            f"/api/consignment-agreements/{agreement['id']}/settlements",
+            json={"period_start": period, "period_end": period},
+        )
+        assert created.status_code == 201
+        statement = created.json["item"]
+        assert statement["status"] == "draft"
+        assert statement["currency"] == "TZS"
+        assert statement["total_amount"] == "20.00"
+        assert statement["lines"][0]["sold_quantity"] == "2.000"
+        assert statement["lines"][0]["voided_quantity"] == "1.000"
+        assert statement["lines"][0]["unit_cost"] == "10.00"
+
+        duplicate_period = client.post(
+            f"/api/consignment-agreements/{agreement['id']}/settlements",
+            json={"period_start": period, "period_end": period},
+        )
+        assert duplicate_period.status_code == 400
+        assert "overlaps an existing statement" in duplicate_period.json["error"]
+
+        approved = client.post(
+            f"/api/consignment-settlements/{statement['id']}/approve"
+        )
+        assert approved.status_code == 200
+        assert approved.json["item"]["status"] == "approved"
+        assert approved.json["item"]["total_amount"] == "20.00"
+        assert approved.json["item"]["approved_by_user_id"] is not None
     finally:
         with app.app_context():
             db.session.remove()
