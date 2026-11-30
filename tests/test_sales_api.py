@@ -1296,7 +1296,7 @@ def test_admin_can_make_reasoned_stock_adjustments():
             db.drop_all()
 
 
-def test_inventory_batches_exclude_expired_stock_and_allocate_fifo():
+def test_inventory_batches_exclude_expired_stock_and_allocate_fefo():
     application, client = make_client("admin")
     try:
         customer = client.post("/api/customers", json={"name": "Batch FIFO Customer"})
@@ -1639,9 +1639,31 @@ def test_admin_can_configure_expiry_warning_days_with_bounds():
         )
         assert updated.status_code == 200
         assert updated.json["item"]["expiry_warning_days"] == 45
+        product = client.post("/api/products", json={
+            "sku": "EXPIRY-WINDOW-45",
+            "name": "Forty Five Day Window Product",
+            "unit_price": "10.00",
+            "currency": "TZS",
+            "track_inventory": True,
+        })
+        product_id = product.json["item"]["id"]
+        received = client.post(
+            f"/api/products/{product_id}/stock-movements",
+            json={
+                "movement_type": "received",
+                "quantity": "1",
+                "batch_code": "WINDOW-40-DAYS",
+                "expiry_date": (date.today() + timedelta(days=40)).isoformat(),
+                "reason": "Test company-configured warning window.",
+            },
+        )
+        assert received.status_code == 201
         summary = client.get("/api/inventory")
         assert summary.status_code == 200
         assert summary.json["expiry_warning_days"] == 45
+        batches = client.get(f"/api/products/{product_id}/stock-batches")
+        assert batches.status_code == 200
+        assert batches.json["items"][0]["status"] == "expiring_soon"
 
         for invalid in (0, 181, True, "45", 1.5):
             rejected = client.patch(
