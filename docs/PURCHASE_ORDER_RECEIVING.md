@@ -131,3 +131,34 @@ to the application runtime, protected by company row-level security and audited.
 These records support supplier reconciliation; they do not issue refunds,
 automatically adjust inventory, settle consignment balances or authorize payment.
 A return still requires the appropriate stock-return and compliance workflow.
+
+
+## Supplier consignment agreements and stock ownership
+
+Create an agreement at
+`POST /api/suppliers/{supplier_id}/consignment-agreements` with an
+`agreement_reference`, `effective_from` date, and three-letter `currency`.
+Optional fields are `effective_until`, `payment_terms` and `notes`.
+References are unique per supplier and company. Agreements require an approved
+supplier, are company-scoped, and are audited. List agreements with the matching
+`GET` endpoint.
+
+To attribute a delivery to supplier-owned inventory, include
+`consignment_agreement_id` in the purchase-order receipt request. The agreement
+must belong to the purchase-order supplier, be active and be effective on the
+receipt date; its currency must match the purchase order. The receipt and
+batch-level ownership attribution commit in the same transaction. Receipts
+without this field continue to be treated as ordinary retailer-owned stock.
+
+Retrieve the agreement's batch ownership report at
+`GET /api/consignment-agreements/{agreement_id}/stock`. It derives received,
+sold, write-off and remaining supplier-owned quantities from the stock movement
+ledger and returns `settlement_status: not_settled`. Closing an agreement at
+`POST /api/consignment-agreements/{agreement_id}/close` prevents future receipts
+against it but preserves ownership attribution and historical reporting for
+stock already received.
+
+This milestone records ownership and sales quantities only. It does not
+automatically settle supplier balances, calculate commissions, make payments,
+or change FIFO sales allocation. Consigned stock remains subject to the same
+compliance quarantine, expiry and stock availability controls as other stock.
