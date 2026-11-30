@@ -1512,6 +1512,7 @@ class ConsignmentSupplierPayment(db.Model):
             ["supplier_consignment_agreements.company_id", "supplier_consignment_agreements.id"],
             ondelete="NO ACTION", name="fk_consignment_supplier_payments_agreement",
         ),
+        db.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
         db.ForeignKeyConstraint(
             ["company_id", "supplier_id"],
             ["suppliers.company_id", "suppliers.id"],
