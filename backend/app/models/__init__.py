@@ -572,8 +572,6 @@ class ConsignmentSettlementStatement(db.Model):
                         name="consignment_settlement_status_supported"),
         CheckConstraint("period_end >= period_start",
                         name="consignment_settlement_period_valid"),
-        CheckConstraint("total_amount >= 0",
-                        name="consignment_settlement_total_nonnegative"),
         db.Index("ix_consignment_settlements_company_agreement",
                  "company_id", "agreement_id", "period_start"),
     )
@@ -625,8 +623,8 @@ class ConsignmentSettlementLine(db.Model):
         ),
         CheckConstraint("sold_quantity >= 0 AND voided_quantity >= 0",
                         name="consignment_settlement_quantities_nonnegative"),
-        CheckConstraint("unit_cost >= 0 AND line_total >= 0",
-                        name="consignment_settlement_amounts_nonnegative"),
+        CheckConstraint("unit_cost >= 0",
+                        name="consignment_settlement_unit_cost_nonnegative"),
         db.Index("ix_consignment_settlement_lines_company_statement",
                  "company_id", "statement_id"),
     )
