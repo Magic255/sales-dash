@@ -674,6 +674,19 @@ def test_payout_requires_current_supplier_approval_at_preparation_and_approval()
         assert retry.status_code == 200, retry.json
         assert retry.json["item"]["id"] == payout_id
 
+        conflicting_retry = client.post(
+            f"/api/suppliers/{supplier_id}/payouts",
+            json={
+                "beneficiary_id": beneficiary_id,
+                "amount": "24.00",
+                "currency": "TZS",
+                "purpose_reference": "LICENCE-EXPIRES-BEFORE-APPROVAL",
+                "idempotency_key": "PAYOUT-EXPIRES-BEFORE-APPROVAL",
+                "allocations": [{"statement_id": statement_id, "amount": "24.00"}],
+            },
+        )
+        assert conflicting_retry.status_code == 409
+
         with app.app_context():
             supplier = db.session.get(Supplier, UUID(supplier_id))
             supplier.next_review_date = date.today() - timedelta(days=1)
