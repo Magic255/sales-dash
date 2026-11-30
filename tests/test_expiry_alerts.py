@@ -2,6 +2,8 @@ from datetime import date, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
+from sqlalchemy import func, select
+
 from argon2 import PasswordHasher
 from sqlalchemy.orm import Session
 
@@ -172,7 +174,7 @@ def test_daily_expiry_digest_is_deduplicated_and_only_admins_managers_receive_it
             assert first["digest_notifications"] == 2
 
             notifications = db.session.scalars(
-                db.select(AppNotification).order_by(AppNotification.recipient_user_id)
+                select(AppNotification).order_by(AppNotification.recipient_user_id)
             ).all()
             assert len(notifications) == 2
             assert {item.recipient_user_id for item in notifications} == {
@@ -191,7 +193,7 @@ def test_daily_expiry_digest_is_deduplicated_and_only_admins_managers_receive_it
             assert repeated["batch_transitions"] == 0
             assert repeated["digest_notifications"] == 0
             assert db.session.scalar(
-                db.select(db.func.count()).select_from(AppNotification)
+                select(func.count()).select_from(AppNotification)
             ) == 2
 
             with Session(db.engine) as worker_session:
