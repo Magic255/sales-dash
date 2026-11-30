@@ -1,8 +1,8 @@
 """Supplier beneficiary verification and offline maker-checker payouts."""
 
+import re
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
-import re
 from uuid import UUID
 
 from flask import Blueprint, jsonify, request, session
