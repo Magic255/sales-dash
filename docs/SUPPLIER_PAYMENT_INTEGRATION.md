@@ -86,14 +86,12 @@ suppliers.
 
 A simulated payout is never a settled supplier invoice or consignment
 statement, and does not change a payable balance. It is deliberately not
-available as a live-transfer endpoint. The read-only `GET /api/suppliers/{supplier_id}/obligations` endpoint now
-summarizes matched supplier invoices net of recorded credit notes and approved
-consignment statements net of manually recorded payment allocations. Invoice
-payment tracking is not yet integrated, so invoice balances are explicitly
-labelled as before-payments. Simulated payout instructions do not reduce either
-balance. Allocation of payout instructions to payable sources, and real payment
-reconciliation, remain follow-up requirements before any live transfer can be
-considered.
+available as a live-transfer endpoint. The read-only `GET /api/suppliers/{supplier_id}/obligations` endpoint
+summarizes matched supplier invoices net of recorded credit notes and completed
+supplier payment allocations, plus approved consignment statements net of
+legacy and unified payment allocations. Simulated payout instructions do not
+reduce either balance. Linking a live payout provider transaction directly to
+these payable allocations remains a later integration requirement.
 
 
 ## Recording completed supplier payments
