@@ -7,7 +7,7 @@ from sqlalchemy.exc import DBAPIError
 
 from app import create_app
 from app.extensions import db
-from app.models import Company, CompanyMembership, Customer, User
+from app.models import Company, CompanyMembership, Customer, Product, User
 from app.tenancy import TenantAccessDenied, set_tenant_context
 
 
@@ -236,5 +236,139 @@ def test_sales_domain_rls_filters_and_rejects_cross_company_writes(postgres_app)
                     "(CAST(:user_a AS uuid), CAST(:user_b AS uuid))"
                 ),
                 {"user_a": str(user_a_id), "user_b": str(user_b_id)},
+            )
+            db.session.commit()
+
+
+def test_expiry_worker_can_dispatch_companies_but_only_read_selected_tenant_inventory(postgres_app):
+    with postgres_app.app_context():
+        user_a, company_a, company_b = make_identity()
+        user_b = User(email=f"{uuid4()}@example.test")
+        salesperson = User(email=f"{uuid4()}@example.test")
+        db.session.add_all([user_b, salesperson])
+        db.session.flush()
+        db.session.add_all([
+            CompanyMembership(
+                company_id=company_b.id,
+                user_id=user_b.id,
+                role="admin",
+                status="active",
+            ),
+            CompanyMembership(
+                company_id=company_a.id,
+                user_id=salesperson.id,
+                role="salesperson",
+                status="active",
+            ),
+        ])
+        product_a = Product(
+            company_id=company_a.id,
+            sku="WORKER-A",
+            name="Tenant A stock",
+            unit_price=1,
+            created_by_user_id=user_a.id,
+            track_inventory=True,
+        )
+        product_b = Product(
+            company_id=company_b.id,
+            sku="WORKER-B",
+            name="Tenant B stock",
+            unit_price=1,
+            created_by_user_id=user_b.id,
+            track_inventory=True,
+        )
+        db.session.add_all([product_a, product_b])
+        db.session.flush()
+        user_a_id, user_b_id, salesperson_id = user_a.id, user_b.id, salesperson.id
+        company_a_id, company_b_id = company_a.id, company_b.id
+        product_a_id, product_b_id = product_a.id, product_b.id
+        db.session.commit()
+
+        try:
+            with db.session.begin():
+                db.session.execute(text("SET LOCAL ROLE sales_dash_expiry_worker"))
+                role_flags = db.session.execute(
+                    text(
+                        "SELECT rolsuper, rolbypassrls FROM pg_catalog.pg_roles "
+                        "WHERE rolname = current_user"
+                    )
+                ).one()
+                assert role_flags == (False, False)
+                dispatch_companies = set(
+                    db.session.scalars(db.select(Company.id)).all()
+                )
+                assert {company_a_id, company_b_id} <= dispatch_companies
+
+                db.session.execute(
+                    text(
+                        "SELECT set_config('app.current_company_id', :company_id, true)"
+                    ),
+                    {"company_id": str(company_a_id)},
+                )
+                visible_products = set(
+                    db.session.scalars(db.select(Product.id)).all()
+                )
+                assert visible_products == {product_a_id}
+                assert product_b_id not in visible_products
+
+                with pytest.raises(DBAPIError):
+                    with db.session.begin_nested():
+                        db.session.execute(
+                            text("UPDATE products SET name = 'not allowed' WHERE id = :id"),
+                            {"id": str(product_a_id)},
+                        )
+
+                db.session.execute(
+                    text(
+                        "INSERT INTO app_notifications "
+                        "(id, company_id, recipient_user_id, dedupe_key, "
+                        "notification_type, title, message) "
+                        "VALUES (CAST(:id AS uuid), CAST(:company AS uuid), "
+                        "CAST(:recipient AS uuid), 'expiry-digest:test', "
+                        "'inventory_expiry_digest', 'Stock expiry', 'One batch update')"
+                    ),
+                    {
+                        "id": str(uuid4()),
+                        "company": str(company_a_id),
+                        "recipient": str(user_a_id),
+                    },
+                )
+                with pytest.raises(DBAPIError):
+                    with db.session.begin_nested():
+                        db.session.execute(
+                            text(
+                                "INSERT INTO app_notifications "
+                                "(id, company_id, recipient_user_id, dedupe_key, "
+                                "notification_type, title, message) "
+                                "VALUES (CAST(:id AS uuid), CAST(:company AS uuid), "
+                                "CAST(:recipient AS uuid), 'expiry-digest:forbidden', "
+                                "'inventory_expiry_digest', 'Stock expiry', 'Not allowed')"
+                            ),
+                            {
+                                "id": str(uuid4()),
+                                "company": str(company_a_id),
+                                "recipient": str(salesperson_id),
+                            },
+                        )
+        finally:
+            db.session.rollback()
+            db.session.execute(
+                text(
+                    "DELETE FROM companies WHERE id IN "
+                    "(CAST(:company_a AS uuid), CAST(:company_b AS uuid))"
+                ),
+                {"company_a": str(company_a_id), "company_b": str(company_b_id)},
+            )
+            db.session.execute(
+                text(
+                    "DELETE FROM users WHERE id IN "
+                    "(CAST(:user_a AS uuid), CAST(:user_b AS uuid), "
+                    "CAST(:user_salesperson AS uuid))"
+                ),
+                {
+                    "user_a": str(user_a_id),
+                    "user_b": str(user_b_id),
+                    "user_salesperson": str(salesperson_id),
+                },
             )
             db.session.commit()
