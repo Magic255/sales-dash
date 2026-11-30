@@ -10,13 +10,15 @@ from app.models import AuditLog, Company, CompanyMembership, Expense, User
 
 
 def _app():
-    app = create_app({
-        "TESTING": True,
-        "SECRET_KEY": "expense-ledger-test-secret",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "WTF_CSRF_ENABLED": False,
-        "RATELIMIT_ENABLED": False,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "expense-ledger-test-secret",
+            "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+        }
+    )
     with app.app_context():
         db.create_all()
         password = PasswordHasher().hash("a-very-strong-test-password")
@@ -32,25 +34,34 @@ def _app():
         company = Company(name="Expense Test", slug="expense-test")
         db.session.add_all([admin, manager, salesperson, company])
         db.session.flush()
-        db.session.add_all([
-            CompanyMembership(
-                user_id=admin.id, company_id=company.id, role="admin", status="active"
-            ),
-            CompanyMembership(
-                user_id=manager.id, company_id=company.id, role="manager", status="active"
-            ),
-            CompanyMembership(
-                user_id=salesperson.id, company_id=company.id, role="salesperson", status="active"
-            ),
-        ])
+        db.session.add_all(
+            [
+                CompanyMembership(
+                    user_id=admin.id, company_id=company.id, role="admin", status="active"
+                ),
+                CompanyMembership(
+                    user_id=manager.id, company_id=company.id, role="manager", status="active"
+                ),
+                CompanyMembership(
+                    user_id=salesperson.id,
+                    company_id=company.id,
+                    role="salesperson",
+                    status="active",
+                ),
+            ]
+        )
         db.session.commit()
         return app, str(company.id), str(admin.id)
 
 
 def _login(client, email, company_id):
-    response = client.post("/api/auth/login", json={
-        "email": email, "password": "a-very-strong-test-password",
-    })
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": email,
+            "password": "a-very-strong-test-password",
+        },
+    )
     assert response.status_code == 200
     assert client.post("/api/auth/company", json={"company_id": company_id}).status_code == 200
 
@@ -102,9 +113,7 @@ def test_admin_and_manager_can_record_expenses_and_admin_can_void_with_reason():
             assert stored.status == "void"
             assert stored.amount == Decimal("450000.00")
             assert stored.void_reason.startswith("Duplicate")
-            events = {
-                event.event_type for event in db.session.query(AuditLog).all()
-            }
+            events = {event.event_type for event in db.session.query(AuditLog).all()}
             assert events == {"expense_created", "expense_voided"}
     finally:
         with app.app_context():

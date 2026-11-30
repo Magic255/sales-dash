@@ -9,23 +9,28 @@ from .models import ConsignmentSettlementStatement, SupplierConsignmentAgreement
 
 
 def consignment_net_payables(company_id, supplier_id):
-    """Apply approved negative statements as credits to later statements in the same agreement/currency."""
-    statements = db.session.scalars(select(ConsignmentSettlementStatement).join(
-        SupplierConsignmentAgreement,
-        (SupplierConsignmentAgreement.company_id == ConsignmentSettlementStatement.company_id)
-        & (SupplierConsignmentAgreement.id == ConsignmentSettlementStatement.agreement_id),
-    ).where(
-        ConsignmentSettlementStatement.company_id == company_id,
-        SupplierConsignmentAgreement.supplier_id == supplier_id,
-        ConsignmentSettlementStatement.status == "approved",
-    ).order_by(
-        ConsignmentSettlementStatement.agreement_id,
-        ConsignmentSettlementStatement.currency,
-        ConsignmentSettlementStatement.period_start,
-        ConsignmentSettlementStatement.period_end,
-        ConsignmentSettlementStatement.created_at,
-        ConsignmentSettlementStatement.id,
-    )).all()
+    """Apply approved negative statements as credits to later statements in the same agreement/currency."""  # noqa: E501
+    statements = db.session.scalars(
+        select(ConsignmentSettlementStatement)
+        .join(
+            SupplierConsignmentAgreement,
+            (SupplierConsignmentAgreement.company_id == ConsignmentSettlementStatement.company_id)
+            & (SupplierConsignmentAgreement.id == ConsignmentSettlementStatement.agreement_id),
+        )
+        .where(
+            ConsignmentSettlementStatement.company_id == company_id,
+            SupplierConsignmentAgreement.supplier_id == supplier_id,
+            ConsignmentSettlementStatement.status == "approved",
+        )
+        .order_by(
+            ConsignmentSettlementStatement.agreement_id,
+            ConsignmentSettlementStatement.currency,
+            ConsignmentSettlementStatement.period_start,
+            ConsignmentSettlementStatement.period_end,
+            ConsignmentSettlementStatement.created_at,
+            ConsignmentSettlementStatement.id,
+        )
+    ).all()
 
     credit_carry = {}
     net_payables = {}

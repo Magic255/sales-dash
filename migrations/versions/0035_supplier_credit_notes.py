@@ -3,9 +3,9 @@
 Revision ID: 0035_supplier_credit_notes
 Revises: 0034_supplier_invoice_matching
 """
-from alembic import op
-import sqlalchemy as sa
 
+import sqlalchemy as sa
+from alembic import op
 
 revision = "0035_supplier_credit_notes"
 down_revision = "0034_supplier_invoice_matching"
@@ -50,38 +50,49 @@ def upgrade():
         sa.Column("tax_amount", sa.Numeric(14, 2), nullable=False),
         sa.Column("total_amount", sa.Numeric(14, 2), nullable=False),
         sa.Column("created_by_user_id", sa.Uuid(), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True),
-                  server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.CheckConstraint(
             "reason IN ('return', 'shortage', 'pricing_adjustment', 'other')",
             name="supplier_credit_note_reason_supported",
         ),
-        sa.CheckConstraint("length(trim(credit_reference)) > 0",
-                           name="supplier_credit_note_reference_not_empty"),
-        sa.CheckConstraint("length(currency) = 3 AND currency = upper(currency)",
-                           name="supplier_credit_note_currency_iso"),
-        sa.CheckConstraint("subtotal > 0 AND tax_amount >= 0 AND total_amount > 0",
-                           name="supplier_credit_note_amounts_positive"),
+        sa.CheckConstraint(
+            "length(trim(credit_reference)) > 0", name="supplier_credit_note_reference_not_empty"
+        ),
+        sa.CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="supplier_credit_note_currency_iso",
+        ),
+        sa.CheckConstraint(
+            "subtotal > 0 AND tax_amount >= 0 AND total_amount > 0",
+            name="supplier_credit_note_amounts_positive",
+        ),
         sa.ForeignKeyConstraint(
             ["company_id", "invoice_id"],
             ["supplier_invoices.company_id", "supplier_invoices.id"],
-            name="fk_supplier_credit_notes_invoice_same_company", ondelete="NO ACTION",
+            name="fk_supplier_credit_notes_invoice_same_company",
+            ondelete="NO ACTION",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "supplier_id"],
             ["suppliers.company_id", "suppliers.id"],
-            name="fk_supplier_credit_notes_supplier_same_company", ondelete="NO ACTION",
+            name="fk_supplier_credit_notes_supplier_same_company",
+            ondelete="NO ACTION",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "created_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            name="fk_supplier_credit_notes_creator_membership", ondelete="NO ACTION",
+            name="fk_supplier_credit_notes_creator_membership",
+            ondelete="NO ACTION",
         ),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("company_id", "id", name="uq_supplier_credit_notes_company_id"),
         sa.UniqueConstraint(
-            "company_id", "supplier_id", "credit_reference",
+            "company_id",
+            "supplier_id",
+            "credit_reference",
             name="uq_supplier_credit_note_reference",
         ),
     )
@@ -93,16 +104,13 @@ def upgrade():
         sa.Column("invoice_line_id", sa.Uuid(), nullable=False),
         sa.Column("quantity", sa.Numeric(12, 3), nullable=False),
         sa.Column("credit_amount", sa.Numeric(14, 2), nullable=False),
-        sa.CheckConstraint(
-            "quantity >= 0", name="supplier_credit_note_line_quantity_nonnegative"
-        ),
-        sa.CheckConstraint(
-            "credit_amount > 0", name="supplier_credit_note_line_amount_positive"
-        ),
+        sa.CheckConstraint("quantity >= 0", name="supplier_credit_note_line_quantity_nonnegative"),
+        sa.CheckConstraint("credit_amount > 0", name="supplier_credit_note_line_amount_positive"),
         sa.ForeignKeyConstraint(
             ["company_id", "credit_note_id"],
             ["supplier_credit_notes.company_id", "supplier_credit_notes.id"],
-            name="fk_supplier_credit_note_lines_note_same_company", ondelete="NO ACTION",
+            name="fk_supplier_credit_note_lines_note_same_company",
+            ondelete="NO ACTION",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "invoice_line_id"],
@@ -112,17 +120,18 @@ def upgrade():
         ),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
+        sa.UniqueConstraint("company_id", "id", name="uq_supplier_credit_note_lines_company_id"),
         sa.UniqueConstraint(
-            "company_id", "id", name="uq_supplier_credit_note_lines_company_id"
-        ),
-        sa.UniqueConstraint(
-            "company_id", "credit_note_id", "invoice_line_id",
+            "company_id",
+            "credit_note_id",
+            "invoice_line_id",
             name="uq_supplier_credit_note_invoice_line",
         ),
     )
     op.create_index(
         "ix_supplier_credit_note_lines_company_note",
-        "supplier_credit_note_lines", ["company_id", "credit_note_id"],
+        "supplier_credit_note_lines",
+        ["company_id", "credit_note_id"],
     )
     for table in ("supplier_credit_notes", "supplier_credit_note_lines"):
         op.execute(f"REVOKE ALL ON {table} FROM sales_dash_app")
@@ -147,9 +156,7 @@ def upgrade():
 
 def downgrade():
     op.drop_constraint("event_type_is_supported", "audit_logs", type_="check")
-    op.create_check_constraint(
-        "event_type_is_supported", "audit_logs", PREVIOUS_AUDIT_EVENTS
-    )
+    op.create_check_constraint("event_type_is_supported", "audit_logs", PREVIOUS_AUDIT_EVENTS)
     for table in ("supplier_credit_note_lines", "supplier_credit_notes"):
         op.execute(f"DROP POLICY IF EXISTS {table}_company_access ON {table}")
         op.execute(f"ALTER TABLE {table} NO FORCE ROW LEVEL SECURITY")

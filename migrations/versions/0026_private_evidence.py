@@ -28,13 +28,13 @@ def upgrade():
         sa.Column("sha256", sa.String(length=64), nullable=False),
         sa.Column("encrypted_content", sa.LargeBinary(), nullable=False),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True),
-            server_default=sa.func.now(), nullable=False,
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint(
-            "company_id", "id", name="uq_compliance_evidence_company_id"
-        ),
+        sa.UniqueConstraint("company_id", "id", name="uq_compliance_evidence_company_id"),
         sa.ForeignKeyConstraint(
             ["company_id", "batch_id"],
             ["stock_batches.company_id", "stock_batches.id"],
@@ -66,18 +66,10 @@ def upgrade():
         "compliance_evidence_files",
         ["company_id", "batch_id", "created_at"],
     )
-    op.execute(
-        "REVOKE ALL ON compliance_evidence_files FROM sales_dash_app"
-    )
-    op.execute(
-        "GRANT SELECT, INSERT ON compliance_evidence_files TO sales_dash_app"
-    )
-    op.execute(
-        "ALTER TABLE compliance_evidence_files ENABLE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "ALTER TABLE compliance_evidence_files FORCE ROW LEVEL SECURITY"
-    )
+    op.execute("REVOKE ALL ON compliance_evidence_files FROM sales_dash_app")
+    op.execute("GRANT SELECT, INSERT ON compliance_evidence_files TO sales_dash_app")
+    op.execute("ALTER TABLE compliance_evidence_files ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE compliance_evidence_files FORCE ROW LEVEL SECURITY")
     op.execute(
         """
         CREATE POLICY compliance_evidence_company_access
@@ -134,18 +126,11 @@ def downgrade():
         "'product_compliance_policy_updated')",
     )
     op.execute(
-        "DROP POLICY IF EXISTS compliance_evidence_company_access "
-        "ON compliance_evidence_files"
+        "DROP POLICY IF EXISTS compliance_evidence_company_access ON compliance_evidence_files"
     )
-    op.execute(
-        "ALTER TABLE compliance_evidence_files NO FORCE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "ALTER TABLE compliance_evidence_files DISABLE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "REVOKE SELECT, INSERT ON compliance_evidence_files FROM sales_dash_app"
-    )
+    op.execute("ALTER TABLE compliance_evidence_files NO FORCE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE compliance_evidence_files DISABLE ROW LEVEL SECURITY")
+    op.execute("REVOKE SELECT, INSERT ON compliance_evidence_files FROM sales_dash_app")
     op.drop_index(
         "ix_compliance_evidence_company_batch",
         table_name="compliance_evidence_files",

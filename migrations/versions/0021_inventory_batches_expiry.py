@@ -23,23 +23,29 @@ def upgrade():
         sa.Column("product_id", sa.Uuid(), nullable=False),
         sa.Column("batch_code", sa.String(length=80), nullable=False),
         sa.Column("expiry_date", sa.Date(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True),
-                  server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("company_id", "id", name="uq_stock_batches_company_id_id"),
         sa.UniqueConstraint(
-            "company_id", "product_id", "batch_code",
+            "company_id",
+            "product_id",
+            "batch_code",
             name="uq_stock_batches_company_product_code",
         ),
         sa.ForeignKeyConstraint(
-            ["company_id", "product_id"], ["products.company_id", "products.id"],
-            name="fk_stock_batches_product_same_company", ondelete="NO ACTION",
+            ["company_id", "product_id"],
+            ["products.company_id", "products.id"],
+            name="fk_stock_batches_product_same_company",
+            ondelete="NO ACTION",
         ),
         sa.CheckConstraint("length(trim(batch_code)) > 0", name="batch_code_not_empty"),
     )
     op.create_index(
         "ix_stock_batches_company_product_expiry",
-        "stock_batches", ["company_id", "product_id", "expiry_date"],
+        "stock_batches",
+        ["company_id", "product_id", "expiry_date"],
     )
     op.add_column("stock_movements", sa.Column("batch_id", sa.Uuid(), nullable=True))
 
@@ -68,8 +74,10 @@ def upgrade():
     )
     op.create_foreign_key(
         "fk_stock_movements_batch_same_company",
-        "stock_movements", "stock_batches",
-        ["company_id", "batch_id"], ["company_id", "id"],
+        "stock_movements",
+        "stock_batches",
+        ["company_id", "batch_id"],
+        ["company_id", "id"],
         ondelete="NO ACTION",
     )
     op.execute("GRANT SELECT, INSERT ON stock_batches TO sales_dash_app")

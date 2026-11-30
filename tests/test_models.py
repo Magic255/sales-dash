@@ -21,6 +21,7 @@ def app():
         }
     )
     with application.app_context():
+
         @event.listens_for(db.engine, "connect")
         def enable_sqlite_foreign_keys(connection, _record):
             cursor = connection.cursor()
@@ -70,9 +71,7 @@ def test_membership_rejects_unsupported_role(app):
         company = Company(name="Example Company", slug="example-company")
         db.session.add_all([user, company])
         db.session.flush()
-        db.session.add(
-            CompanyMembership(company=company, user=user, role="owner", status="active")
-        )
+        db.session.add(CompanyMembership(company=company, user=user, role="owner", status="active"))
 
         with pytest.raises(IntegrityError):
             db.session.commit()
@@ -141,10 +140,12 @@ def test_sales_records_are_bound_to_their_company(app):
         company_b = Company(name="Company B", slug="company-b")
         db.session.add_all([user, company_a, company_b])
         db.session.flush()
-        db.session.add_all([
-            CompanyMembership(company=company_a, user=user, role="admin"),
-            CompanyMembership(company=company_b, user=user, role="admin"),
-        ])
+        db.session.add_all(
+            [
+                CompanyMembership(company=company_a, user=user, role="admin"),
+                CompanyMembership(company=company_b, user=user, role="admin"),
+            ]
+        )
         db.session.flush()
 
         customer_a = Customer(

@@ -20,7 +20,7 @@ def test_service_worker_is_available_at_root_scope():
     assert response.status_code == 200
     assert response.headers["Service-Worker-Allowed"] == "/"
     assert b'url.pathname.startsWith("/api/")' in response.data
-    assert b'cache.addAll(SHELL_ASSETS)' in response.data
+    assert b"cache.addAll(SHELL_ASSETS)" in response.data
 
 
 def test_pwa_manifest_is_valid_and_has_app_icon():

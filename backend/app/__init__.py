@@ -18,9 +18,7 @@ limiter = Limiter(key_func=get_remote_address)
 
 def create_app(test_config=None):
     """Create and configure the SALES DASH Flask application."""
-    frontend_dir = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "..", "..", "frontend")
-    )
+    frontend_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend"))
 
     app = Flask(
         __name__,
@@ -112,8 +110,8 @@ def create_app(test_config=None):
     from .sales import sales_bp
     from .sales_targets import targets_bp
     from .supplier_documents import supplier_documents_bp
-    from .suppliers import suppliers_bp
     from .supplier_payouts import supplier_payouts_bp
+    from .suppliers import suppliers_bp
     from .team import team_bp
 
     app.register_blueprint(auth_bp)

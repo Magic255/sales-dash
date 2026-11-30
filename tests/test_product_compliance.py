@@ -36,24 +36,29 @@ def _verification_details(source_url="https://tbs.go.tz/certified-product-compan
 
 
 def _login(client, email, company_id):
-    response = client.post("/api/auth/login", json={
-        "email": email,
-        "password": "a-very-strong-test-password",
-    })
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": email,
+            "password": "a-very-strong-test-password",
+        },
+    )
     assert response.status_code == 200
     selected = client.post("/api/auth/company", json={"company_id": company_id})
     assert selected.status_code == 200
 
 
 def test_compliance_required_stock_is_received_to_quarantine_until_independent_verification():
-    app = create_app({
-        "TESTING": True,
-        "SECRET_KEY": "compliance-test-secret",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "WTF_CSRF_ENABLED": False,
-        "RATELIMIT_ENABLED": False,
-        "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": TEST_EVIDENCE_KEY,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "compliance-test-secret",
+            "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+            "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": TEST_EVIDENCE_KEY,
+        }
+    )
     try:
         with app.app_context():
             db.create_all()
@@ -65,12 +70,17 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
             company = Company(name="Compliance Test", slug="compliance-test")
             db.session.add_all([admin, company])
             db.session.flush()
-            db.session.add(CompanyMembership(
-                user_id=admin.id, company_id=company.id,
-                role="admin", status="active",
-            ))
+            db.session.add(
+                CompanyMembership(
+                    user_id=admin.id,
+                    company_id=company.id,
+                    role="admin",
+                    status="active",
+                )
+            )
             customer = Customer(
-                company_id=company.id, created_by_user_id=admin.id,
+                company_id=company.id,
+                created_by_user_id=admin.id,
                 name="Synthetic Buyer",
             )
             verifier = User(
@@ -85,22 +95,33 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
             )
             db.session.add_all([customer, verifier, salesperson])
             db.session.flush()
-            db.session.add_all([
-                CompanyMembership(
-                    user_id=verifier.id, company_id=company.id,
-                    role="manager", status="active",
-                ),
-                CompanyMembership(
-                    user_id=salesperson.id, company_id=company.id,
-                    role="salesperson", status="active",
-                ),
-            ])
+            db.session.add_all(
+                [
+                    CompanyMembership(
+                        user_id=verifier.id,
+                        company_id=company.id,
+                        role="manager",
+                        status="active",
+                    ),
+                    CompanyMembership(
+                        user_id=salesperson.id,
+                        company_id=company.id,
+                        role="salesperson",
+                        status="active",
+                    ),
+                ]
+            )
             supplier = Supplier(
                 company_id=company.id,
                 legal_name="Synthetic Approved Supplier Ltd",
                 country="TZ",
                 authorised_categories=[
-                    "general", "food", "tools", "medical-device", "stationery", "unconfigured"
+                    "general",
+                    "food",
+                    "tools",
+                    "medical-device",
+                    "stationery",
+                    "unconfigured",
                 ],
                 authorised_brands=[],
                 authorised_territories=["TZ", "CN", "DE"],
@@ -114,11 +135,16 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
             )
             db.session.add(supplier)
             product = Product(
-                company_id=company.id, created_by_user_id=admin.id,
-                sku="REGULATED-001", name="Synthetic regulated item",
-                unit_price=Decimal("25.00"), currency="TZS",
-                track_inventory=True, compliance_required=True,
-                category_key="general", market_country="TZ",
+                company_id=company.id,
+                created_by_user_id=admin.id,
+                sku="REGULATED-001",
+                name="Synthetic regulated item",
+                unit_price=Decimal("25.00"),
+                currency="TZS",
+                track_inventory=True,
+                compliance_required=True,
+                category_key="general",
+                market_country="TZ",
             )
             db.session.add(product)
             db.session.commit()
@@ -129,20 +155,25 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
 
         admin_client = app.test_client()
         _login(admin_client, "compliance-admin@example.test", company_id)
-        policy = admin_client.post("/api/compliance-policies", json={
-            "category_key": "general", "market_country": "TZ",
-            "approval_mode": "required",
-            "accepted_authorities": ["Tanzania Bureau of Standards"],
-            "requirement_source_url": "https://tbs.go.tz/pages/"
-            "pre-shipment-verification-of-conformity-pvoc",
-            "requirement_reference": "TBS PVoC official guidance",
-        })
+        policy = admin_client.post(
+            "/api/compliance-policies",
+            json={
+                "category_key": "general",
+                "market_country": "TZ",
+                "approval_mode": "required",
+                "accepted_authorities": ["Tanzania Bureau of Standards"],
+                "requirement_source_url": "https://tbs.go.tz/pages/"
+                "pre-shipment-verification-of-conformity-pvoc",
+                "requirement_reference": "TBS PVoC official guidance",
+            },
+        )
         assert policy.status_code == 200
 
         receipt = admin_client.post(
             f"/api/products/{product_id}/stock-movements",
             json={
-                "movement_type": "received", "supplier_id": supplier_id,
+                "movement_type": "received",
+                "supplier_id": supplier_id,
                 "quantity": "8",
                 "reason": "Synthetic receipt for compliance test",
                 "batch_code": "BATCH-TEST-001",
@@ -155,9 +186,7 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
         assert receipt.status_code == 201
         batch_id = receipt.json["item"]["batch_id"]
 
-        batches = admin_client.get(
-            f"/api/products/{product_id}/stock-batches"
-        ).json["items"]
+        batches = admin_client.get(f"/api/products/{product_id}/stock-batches").json["items"]
         assert batches[0]["compliance_status"] == "pending_verification"
         assert batches[0]["status"] == "pending_verification"
         assert batches[0]["available_quantity"] == "0.000"
@@ -168,15 +197,16 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
         assert inventory["quarantine_quantity"] == "8.000"
         assert inventory["status"] == "pending_verification"
 
-        sale = admin_client.post("/api/sales", json={
-            "customer_id": customer_id,
-            "currency": "TZS",
-            "items": [{"product_id": product_id, "quantity": "1"}],
-        })
-        assert sale.status_code == 201
-        blocked = admin_client.post(
-            f"/api/sales/{sale.json['item']['id']}/complete"
+        sale = admin_client.post(
+            "/api/sales",
+            json={
+                "customer_id": customer_id,
+                "currency": "TZS",
+                "items": [{"product_id": product_id, "quantity": "1"}],
+            },
         )
+        assert sale.status_code == 201
+        blocked = admin_client.post(f"/api/sales/{sale.json['item']['id']}/complete")
         assert blocked.status_code == 409
         assert "quarantined" in blocked.json["error"].lower()
 
@@ -237,9 +267,7 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
         assert downloaded.status_code == 200
         assert downloaded.data.startswith(b"%PDF-1.7")
         assert downloaded.headers["Cache-Control"] == "no-store"
-        evidence_list = verifier_client.get(
-            f"/api/stock-batches/{batch_id}/evidence"
-        )
+        evidence_list = verifier_client.get(f"/api/stock-batches/{batch_id}/evidence")
         assert evidence_list.status_code == 200
         assert evidence_list.json["items"][0]["id"] == evidence_file_id
 
@@ -311,13 +339,12 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
         assert approved.status_code == 200
         assert approved.json["item"]["compliance_status"] == "approved"
 
-        completed = admin_client.post(
-            f"/api/sales/{sale.json['item']['id']}/complete"
-        )
+        completed = admin_client.post(f"/api/sales/{sale.json['item']['id']}/complete")
         assert completed.status_code == 200
 
         with app.app_context():
             from app.models import StockBatch
+
             saved_batch = db.session.get(StockBatch, UUID(batch_id))
             assert saved_batch.compliance_status == "approved"
             assert saved_batch.received_by_user_id != saved_batch.verified_by_user_id
@@ -328,14 +355,16 @@ def test_compliance_required_stock_is_received_to_quarantine_until_independent_v
 
 
 def test_category_market_policy_enforces_quarantine_authorities_and_admin_exceptions():
-    app = create_app({
-        "TESTING": True,
-        "SECRET_KEY": "category-policy-test-secret",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "WTF_CSRF_ENABLED": False,
-        "RATELIMIT_ENABLED": False,
-        "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": TEST_EVIDENCE_KEY,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "category-policy-test-secret",
+            "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+            "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": TEST_EVIDENCE_KEY,
+        }
+    )
     try:
         with app.app_context():
             db.create_all()
@@ -352,22 +381,33 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
             company = Company(name="Policy Test", slug="policy-test")
             db.session.add_all([admin, manager, company])
             db.session.flush()
-            db.session.add_all([
-                CompanyMembership(
-                    user_id=admin.id, company_id=company.id,
-                    role="admin", status="active",
-                ),
-                CompanyMembership(
-                    user_id=manager.id, company_id=company.id,
-                    role="manager", status="active",
-                ),
-            ])
+            db.session.add_all(
+                [
+                    CompanyMembership(
+                        user_id=admin.id,
+                        company_id=company.id,
+                        role="admin",
+                        status="active",
+                    ),
+                    CompanyMembership(
+                        user_id=manager.id,
+                        company_id=company.id,
+                        role="manager",
+                        status="active",
+                    ),
+                ]
+            )
             supplier = Supplier(
                 company_id=company.id,
                 legal_name="Synthetic Approved Supplier Ltd",
                 country="TZ",
                 authorised_categories=[
-                    "general", "food", "tools", "medical-device", "stationery", "unconfigured"
+                    "general",
+                    "food",
+                    "tools",
+                    "medical-device",
+                    "stationery",
+                    "unconfigured",
                 ],
                 authorised_brands=[],
                 authorised_territories=["TZ", "CN", "DE"],
@@ -381,22 +421,37 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
             )
             db.session.add(supplier)
             product = Product(
-                company_id=company.id, created_by_user_id=admin.id,
-                sku="FOOD-001", name="Synthetic food product",
-                unit_price=Decimal("12.00"), currency="TZS",
-                track_inventory=True, category_key="food", market_country="TZ",
+                company_id=company.id,
+                created_by_user_id=admin.id,
+                sku="FOOD-001",
+                name="Synthetic food product",
+                unit_price=Decimal("12.00"),
+                currency="TZS",
+                track_inventory=True,
+                category_key="food",
+                market_country="TZ",
             )
             exception_product = Product(
-                company_id=company.id, created_by_user_id=admin.id,
-                sku="TOOLS-001", name="Synthetic tools product",
-                unit_price=Decimal("15.00"), currency="TZS",
-                track_inventory=True, category_key="tools", market_country="TZ",
+                company_id=company.id,
+                created_by_user_id=admin.id,
+                sku="TOOLS-001",
+                name="Synthetic tools product",
+                unit_price=Decimal("15.00"),
+                currency="TZS",
+                track_inventory=True,
+                category_key="tools",
+                market_country="TZ",
             )
             unconfigured_product = Product(
-                company_id=company.id, created_by_user_id=admin.id,
-                sku="UNCATEGORIZED-001", name="Synthetic unconfigured product",
-                unit_price=Decimal("8.00"), currency="TZS",
-                track_inventory=True, category_key="unconfigured", market_country="TZ",
+                company_id=company.id,
+                created_by_user_id=admin.id,
+                sku="UNCATEGORIZED-001",
+                name="Synthetic unconfigured product",
+                unit_price=Decimal("8.00"),
+                currency="TZS",
+                track_inventory=True,
+                category_key="unconfigured",
+                market_country="TZ",
             )
             db.session.add_all([product, exception_product, unconfigured_product])
             db.session.commit()
@@ -414,7 +469,9 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         unconfigured_receipt = manager_client.post(
             f"/api/products/{unconfigured_product_id}/stock-movements",
             json={
-                "movement_type": "received", "supplier_id": supplier_id, "quantity": "1",
+                "movement_type": "received",
+                "supplier_id": supplier_id,
+                "quantity": "1",
                 "reason": "Synthetic receipt without a configured policy",
                 "batch_code": "FOOD-UNCONFIGURED",
                 "supplier_name": "Synthetic Food Supplier",
@@ -440,15 +497,18 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         )
         assert no_policy_release.status_code == 409
 
-        required = admin_client.post("/api/compliance-policies", json={
-            "category_key": "food",
-            "market_country": "tz",
-            "approval_mode": "required",
-            "accepted_authorities": ["Tanzania Bureau of Standards"],
-            "requirement_source_url": "https://tbs.go.tz/pages/"
-            "pre-shipment-verification-of-conformity-pvoc",
-            "requirement_reference": "TBS PVoC official guidance",
-        })
+        required = admin_client.post(
+            "/api/compliance-policies",
+            json={
+                "category_key": "food",
+                "market_country": "tz",
+                "approval_mode": "required",
+                "accepted_authorities": ["Tanzania Bureau of Standards"],
+                "requirement_source_url": "https://tbs.go.tz/pages/"
+                "pre-shipment-verification-of-conformity-pvoc",
+                "requirement_reference": "TBS PVoC official guidance",
+            },
+        )
         assert required.status_code == 200
         assert required.json["item"]["approval_mode"] == "required"
         product_data = admin_client.get("/api/products?include_inactive=true").json["items"]
@@ -462,7 +522,9 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         missing_supplier_document = manager_client.post(
             f"/api/products/{product_id}/stock-movements",
             json={
-                "movement_type": "received", "supplier_id": supplier_id, "quantity": "1",
+                "movement_type": "received",
+                "supplier_id": supplier_id,
+                "quantity": "1",
                 "reason": "Synthetic receipt missing supplier proof",
                 "batch_code": "FOOD-NO-INVOICE",
                 "supplier_name": "Synthetic Food Supplier",
@@ -476,7 +538,9 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         receipt = manager_client.post(
             f"/api/products/{product_id}/stock-movements",
             json={
-                "movement_type": "received", "supplier_id": supplier_id, "quantity": "5",
+                "movement_type": "received",
+                "supplier_id": supplier_id,
+                "quantity": "5",
                 "reason": "Synthetic category policy receipt",
                 "batch_code": "FOOD-LOT-001",
                 "supplier_name": "Synthetic Food Supplier",
@@ -487,9 +551,7 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         )
         assert receipt.status_code == 201
         batch_id = receipt.json["item"]["batch_id"]
-        batches = manager_client.get(
-            f"/api/products/{product_id}/stock-batches"
-        ).json["items"]
+        batches = manager_client.get(f"/api/products/{product_id}/stock-batches").json["items"]
         assert batches[0]["compliance_status"] == "pending_verification"
 
         uploaded = admin_client.post(
@@ -507,8 +569,10 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         unknown_authority = admin_client.post(
             f"/api/stock-batches/{batch_id}/compliance",
             json={
-                "decision": "approve", "qr_code": "SYNTHETIC-QR-FOOD",
-                "authority_name": "Unlisted Authority", "authority_country": "TZ",
+                "decision": "approve",
+                "qr_code": "SYNTHETIC-QR-FOOD",
+                "authority_name": "Unlisted Authority",
+                "authority_country": "TZ",
                 "certificate_reference": "SYNTHETIC-CERT-1",
                 **_verification_details(),
                 "evidence_file_id": uploaded.json["item"]["id"],
@@ -519,8 +583,10 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         verified = admin_client.post(
             f"/api/stock-batches/{batch_id}/compliance",
             json={
-                "decision": "approve", "qr_code": "SYNTHETIC-QR-FOOD",
-                "authority_name": "Tanzania Bureau of Standards", "authority_country": "TZ",
+                "decision": "approve",
+                "qr_code": "SYNTHETIC-QR-FOOD",
+                "authority_name": "Tanzania Bureau of Standards",
+                "authority_country": "TZ",
                 "certificate_reference": "SYNTHETIC-CERT-1",
                 **_verification_details(
                     "https://www.sadcas.org/accredited-organisations/product-certification-bodies"
@@ -533,17 +599,24 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         assert verified.status_code == 200
         assert verified.json["item"]["compliance_status"] == "approved"
 
-        exception_policy = admin_client.post("/api/compliance-policies", json={
-            "category_key": "tools", "market_country": "TZ",
-            "approval_mode": "admin_exception", "accepted_authorities": [],
-            "requirement_source_url": "https://example.test/internal-tools-policy",
-            "requirement_reference": "Synthetic internal policy v1",
-        })
+        exception_policy = admin_client.post(
+            "/api/compliance-policies",
+            json={
+                "category_key": "tools",
+                "market_country": "TZ",
+                "approval_mode": "admin_exception",
+                "accepted_authorities": [],
+                "requirement_source_url": "https://example.test/internal-tools-policy",
+                "requirement_reference": "Synthetic internal policy v1",
+            },
+        )
         assert exception_policy.status_code == 200
         exception_receipt = manager_client.post(
             f"/api/products/{exception_product_id}/stock-movements",
             json={
-                "movement_type": "received", "supplier_id": supplier_id, "quantity": "2",
+                "movement_type": "received",
+                "supplier_id": supplier_id,
+                "quantity": "2",
                 "reason": "Synthetic Admin exception receipt",
                 "batch_code": "TOOLS-LOT-001",
                 "supplier_name": "Synthetic Tool Supplier",
@@ -582,27 +655,34 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         assert admin_exception.status_code == 200
         assert admin_exception.json["item"]["compliance_status"] == "exception_approved"
 
-        legal_policy = admin_client.post("/api/compliance-policies", json={
-            "category_key": "medical-device", "market_country": "TZ",
-            "approval_mode": "required",
-            "accepted_authorities": ["Tanzania Medicines and Medical Devices Authority"],
-            "legal_requirement": True,
-            "requirement_source_url": "https://www.tmda.go.tz/pages/"
-            "procedures-for-market-authorization",
-            "requirement_reference": "Tanzania Medicines and Medical Devices Act, Cap. 219",
-        })
+        legal_policy = admin_client.post(
+            "/api/compliance-policies",
+            json={
+                "category_key": "medical-device",
+                "market_country": "TZ",
+                "approval_mode": "required",
+                "accepted_authorities": ["Tanzania Medicines and Medical Devices Authority"],
+                "legal_requirement": True,
+                "requirement_source_url": "https://www.tmda.go.tz/pages/"
+                "procedures-for-market-authorization",
+                "requirement_reference": "Tanzania Medicines and Medical Devices Act, Cap. 219",
+            },
+        )
         assert legal_policy.status_code == 200
-        legal_product = admin_client.post("/api/products", json={
-            "sku": "MED-DEVICE-001",
-            "name": "Synthetic regulated medical device",
-            "unit_price": "50.00",
-            "cost_price": "20.00",
-            "minimum_selling_price": "30.00",
-            "currency": "TZS",
-            "category_key": "medical-device",
-            "market_country": "TZ",
-            "track_inventory": True,
-        })
+        legal_product = admin_client.post(
+            "/api/products",
+            json={
+                "sku": "MED-DEVICE-001",
+                "name": "Synthetic regulated medical device",
+                "unit_price": "50.00",
+                "cost_price": "20.00",
+                "minimum_selling_price": "30.00",
+                "currency": "TZS",
+                "category_key": "medical-device",
+                "market_country": "TZ",
+                "track_inventory": True,
+            },
+        )
         assert legal_product.status_code == 201
         legal_reclassification = admin_client.patch(
             f"/api/products/{legal_product.json['item']['id']}",
@@ -613,7 +693,9 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         legal_receipt = manager_client.post(
             f"/api/products/{legal_product.json['item']['id']}/stock-movements",
             json={
-                "movement_type": "received", "supplier_id": supplier_id, "quantity": "1",
+                "movement_type": "received",
+                "supplier_id": supplier_id,
+                "quantity": "1",
                 "reason": "Synthetic legal-category receipt",
                 "batch_code": "MED-LEGAL-001",
                 "supplier_name": "Synthetic Medical Supplier",
@@ -652,52 +734,72 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
         )
         assert document_only_approval.status_code == 400
         assert document_only_approval.status_code == 400
-        forbidden_override = admin_client.post("/api/compliance-policies", json={
-            "category_key": "medical-device", "market_country": "TZ",
-            "approval_mode": "admin_exception", "accepted_authorities": [],
-            "legal_requirement": True,
-            "requirement_source_url": "https://www.tmda.go.tz/pages/"
-            "procedures-for-market-authorization",
-            "requirement_reference": "Tanzania Medicines and Medical Devices Act, Cap. 219",
-        })
+        forbidden_override = admin_client.post(
+            "/api/compliance-policies",
+            json={
+                "category_key": "medical-device",
+                "market_country": "TZ",
+                "approval_mode": "admin_exception",
+                "accepted_authorities": [],
+                "legal_requirement": True,
+                "requirement_source_url": "https://www.tmda.go.tz/pages/"
+                "procedures-for-market-authorization",
+                "requirement_reference": "Tanzania Medicines and Medical Devices Act, Cap. 219",
+            },
+        )
         assert forbidden_override.status_code == 400
-        legal_downgrade = admin_client.post("/api/compliance-policies", json={
-            "category_key": "medical-device", "market_country": "TZ",
-            "approval_mode": "not_required", "accepted_authorities": [],
-            "legal_requirement": False,
-            "requirement_source_url": "https://www.tmda.go.tz/pages/"
-            "procedures-for-market-authorization",
-            "requirement_reference": "Attempted legal policy downgrade",
-        })
+        legal_downgrade = admin_client.post(
+            "/api/compliance-policies",
+            json={
+                "category_key": "medical-device",
+                "market_country": "TZ",
+                "approval_mode": "not_required",
+                "accepted_authorities": [],
+                "legal_requirement": False,
+                "requirement_source_url": "https://www.tmda.go.tz/pages/"
+                "procedures-for-market-authorization",
+                "requirement_reference": "Attempted legal policy downgrade",
+            },
+        )
         assert legal_downgrade.status_code == 400
         assert legal_downgrade.status_code == 400
 
-        not_required = admin_client.post("/api/compliance-policies", json={
-            "category_key": "stationery", "market_country": "TZ",
-            "approval_mode": "not_required", "accepted_authorities": [],
-            "requirement_source_url": "https://example.test/stationery-policy",
-            "requirement_reference": "Synthetic category assessment v1",
-        })
+        not_required = admin_client.post(
+            "/api/compliance-policies",
+            json={
+                "category_key": "stationery",
+                "market_country": "TZ",
+                "approval_mode": "not_required",
+                "accepted_authorities": [],
+                "requirement_source_url": "https://example.test/stationery-policy",
+                "requirement_reference": "Synthetic category assessment v1",
+            },
+        )
         assert not_required.status_code == 200
-        unregulated = admin_client.post("/api/products", json={
-            "sku": "STATIONERY-001",
-            "name": "Synthetic stationery item",
-            "unit_price": "4.00",
-            "cost_price": "1.00",
-            "minimum_selling_price": "1.00",
-            "currency": "TZS",
-            "track_inventory": True,
-            "category_key": "stationery",
-            "market_country": "TZ",
-            "compliance_required": False,
-        })
+        unregulated = admin_client.post(
+            "/api/products",
+            json={
+                "sku": "STATIONERY-001",
+                "name": "Synthetic stationery item",
+                "unit_price": "4.00",
+                "cost_price": "1.00",
+                "minimum_selling_price": "1.00",
+                "currency": "TZS",
+                "track_inventory": True,
+                "category_key": "stationery",
+                "market_country": "TZ",
+                "compliance_required": False,
+            },
+        )
         assert unregulated.status_code == 201
         assert unregulated.json["item"]["compliance_required"] is False
         unregulated_id = unregulated.json["item"]["id"]
         receipt = manager_client.post(
             f"/api/products/{unregulated_id}/stock-movements",
             json={
-                "movement_type": "received", "supplier_id": supplier_id, "quantity": "4",
+                "movement_type": "received",
+                "supplier_id": supplier_id,
+                "quantity": "4",
                 "reason": "Synthetic non-regulated goods receipt",
                 "batch_code": "STATIONERY-LOT-001",
                 "supplier_name": "Synthetic Stationery Supplier",
@@ -716,9 +818,9 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
             legacy_batch.manufacturer_name = None
             legacy_batch.country_of_origin = None
             db.session.commit()
-        batch_state = admin_client.get(
-            f"/api/products/{unregulated_id}/stock-batches"
-        ).json["items"][0]
+        batch_state = admin_client.get(f"/api/products/{unregulated_id}/stock-batches").json[
+            "items"
+        ][0]
         assert batch_state["compliance_status"] == "pending_verification"
         assert batch_state["available_quantity"] == "0.000"
         invoice = admin_client.post(
@@ -774,9 +876,9 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
             json={"name": "Synthetic stationery identity changed"},
         )
         assert identity_change.status_code == 200
-        rechecked = admin_client.get(
-            f"/api/products/{unregulated_id}/stock-batches"
-        ).json["items"][0]
+        rechecked = admin_client.get(f"/api/products/{unregulated_id}/stock-batches").json["items"][
+            0
+        ]
         assert rechecked["compliance_status"] == "pending_verification"
         assert rechecked["available_quantity"] == "0.000"
     finally:
@@ -784,15 +886,18 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
             db.session.remove()
             db.drop_all()
 
+
 def test_certificate_recall_propagates_to_all_matching_company_batches():
-    app = create_app({
-        "TESTING": True,
-        "SECRET_KEY": "recall-propagation-test-secret",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "WTF_CSRF_ENABLED": False,
-        "RATELIMIT_ENABLED": False,
-        "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": TEST_EVIDENCE_KEY,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "recall-propagation-test-secret",
+            "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+            "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": TEST_EVIDENCE_KEY,
+        }
+    )
     try:
         with app.app_context():
             db.create_all()
@@ -809,53 +914,75 @@ def test_certificate_recall_propagates_to_all_matching_company_batches():
             company = Company(name="Recall Test", slug="recall-test")
             db.session.add_all([admin, manager, receiver, company])
             db.session.flush()
-            db.session.add_all([
-                CompanyMembership(
-                    user_id=admin.id, company_id=company.id, role="admin", status="active"
-                ),
-                CompanyMembership(
-                    user_id=manager.id, company_id=company.id, role="manager", status="active"
-                ),
-                CompanyMembership(
-                    user_id=receiver.id, company_id=company.id,
-                    role="salesperson", status="active",
-                ),
-            ])
+            db.session.add_all(
+                [
+                    CompanyMembership(
+                        user_id=admin.id, company_id=company.id, role="admin", status="active"
+                    ),
+                    CompanyMembership(
+                        user_id=manager.id, company_id=company.id, role="manager", status="active"
+                    ),
+                    CompanyMembership(
+                        user_id=receiver.id,
+                        company_id=company.id,
+                        role="salesperson",
+                        status="active",
+                    ),
+                ]
+            )
             supplier = Supplier(
-                company_id=company.id, legal_name="Synthetic Recall Supplier",
-                country="TZ", authorised_categories=["general"],
-                authorised_brands=[], authorised_territories=["TZ"],
+                company_id=company.id,
+                legal_name="Synthetic Recall Supplier",
+                country="TZ",
+                authorised_categories=["general"],
+                authorised_brands=[],
+                authorised_territories=["TZ"],
                 licence_valid_until=date.today() + timedelta(days=90),
-                status="approved", submitted_by_user_id=admin.id,
-                reviewed_by_user_id=manager.id, reviewed_at=datetime.now(timezone.utc),
+                status="approved",
+                submitted_by_user_id=admin.id,
+                reviewed_by_user_id=manager.id,
+                reviewed_at=datetime.now(timezone.utc),
             )
             product = Product(
-                company_id=company.id, created_by_user_id=admin.id,
-                sku="RECALL-SYNTH-001", name="Synthetic recalled item",
-                unit_price=Decimal("20.00"), currency="TZS",
-                track_inventory=True, category_key="general",
+                company_id=company.id,
+                created_by_user_id=admin.id,
+                sku="RECALL-SYNTH-001",
+                name="Synthetic recalled item",
+                unit_price=Decimal("20.00"),
+                currency="TZS",
+                track_inventory=True,
+                category_key="general",
             )
             db.session.add_all([supplier, product])
             db.session.flush()
             batches = [
                 StockBatch(
-                    company_id=company.id, product_id=product.id,
-                    batch_code="RECALL-BATCH-001", supplier_id=supplier.id,
-                    supplier_name=supplier.legal_name, received_by_user_id=receiver.id,
+                    company_id=company.id,
+                    product_id=product.id,
+                    batch_code="RECALL-BATCH-001",
+                    supplier_id=supplier.id,
+                    supplier_name=supplier.legal_name,
+                    received_by_user_id=receiver.id,
                     certificate_reference="CERT-SHARED-SYNTH-001",
                     compliance_status="approved",
                 ),
                 StockBatch(
-                    company_id=company.id, product_id=product.id,
-                    batch_code="RECALL-BATCH-002", supplier_id=supplier.id,
-                    supplier_name=supplier.legal_name, received_by_user_id=receiver.id,
+                    company_id=company.id,
+                    product_id=product.id,
+                    batch_code="RECALL-BATCH-002",
+                    supplier_id=supplier.id,
+                    supplier_name=supplier.legal_name,
+                    received_by_user_id=receiver.id,
                     certificate_reference="CERT-SHARED-SYNTH-001",
                     compliance_status="approved",
                 ),
                 StockBatch(
-                    company_id=company.id, product_id=product.id,
-                    batch_code="UNRELATED-BATCH-003", supplier_id=supplier.id,
-                    supplier_name=supplier.legal_name, received_by_user_id=receiver.id,
+                    company_id=company.id,
+                    product_id=product.id,
+                    batch_code="UNRELATED-BATCH-003",
+                    supplier_id=supplier.id,
+                    supplier_name=supplier.legal_name,
+                    received_by_user_id=receiver.id,
                     certificate_reference="CERT-OTHER-SYNTH-003",
                     compliance_status="approved",
                 ),
@@ -893,4 +1020,3 @@ def test_certificate_recall_propagates_to_all_matching_company_batches():
         with app.app_context():
             db.session.remove()
             db.drop_all()
-

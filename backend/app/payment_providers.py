@@ -5,6 +5,7 @@ never changes an accounts-payable balance. Live adapters must be added only
 after provider credentials, licensing/contract checks, webhook verification,
 and maker-checker controls are in place.
 """
+
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Protocol

@@ -114,9 +114,7 @@ def test_sign_in_company_selection_and_dashboard_controls_work_in_browser(browse
             assert page.locator("#metric-customers").inner_text() == "0"
 
             initial_analytics_requests = state["analytics_requests"]
-            with page.expect_response(
-                lambda response: "/api/dashboard/analytics" in response.url
-            ):
+            with page.expect_response(lambda response: "/api/dashboard/analytics" in response.url):
                 page.get_by_role("button", name="Update trend").click()
             assert state["analytics_requests"] > initial_analytics_requests
 
@@ -125,7 +123,6 @@ def test_sign_in_company_selection_and_dashboard_controls_work_in_browser(browse
             assert not page_errors, "Browser JavaScript errors: " + "; ".join(page_errors)
         finally:
             browser.close()
-
 
 
 def sign_in_browser(page, base_url):
@@ -196,7 +193,9 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
                 "user": {"id": "test-user-1", "email": "browser@example.test"},
                 "companies": [
                     {"id": "test-company-1", "name": "Browser Test Company", "role": "admin"}
-                ] if state["signed_in"] else [],
+                ]
+                if state["signed_in"]
+                else [],
                 "selected_company": None,
             }
         elif path == "/api/auth/mfa/status":
@@ -213,9 +212,7 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
             data = {
                 "customers": len(state["customers"]),
                 "products": len(state["products"]),
-                "completed_sales": sum(
-                    sale["status"] == "completed" for sale in state["sales"]
-                ),
+                "completed_sales": sum(sale["status"] == "completed" for sale in state["sales"]),
                 "revenue_by_currency": [],
             }
         elif path == "/api/customers" and method == "POST":
@@ -262,11 +259,13 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
                 "discount_amount": payload["discount_amount"],
                 "tax_amount": payload["tax_amount"],
                 "notes": payload["notes"],
-                "items": [{
-                    "product_name": product["name"],
-                    "quantity": payload["items"][0]["quantity"],
-                    "discount_amount": payload["items"][0]["discount_amount"],
-                }],
+                "items": [
+                    {
+                        "product_name": product["name"],
+                        "quantity": payload["items"][0]["quantity"],
+                        "discount_amount": payload["items"][0]["discount_amount"],
+                    }
+                ],
             }
             state["sales"].append(sale)
             data = {"item": sale}
@@ -298,24 +297,28 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
             member.update(payload)
             data = {"item": member}
         elif path == "/api/company/settings" and method == "GET":
-            data = {"item": {
-                "name": state["company_name"],
-                "slug": "browser-test-company",
-                "discount_limits": {
-                    "salesperson_percent": "5.00",
-                    "manager_percent": "15.00",
-                },
-            }}
+            data = {
+                "item": {
+                    "name": state["company_name"],
+                    "slug": "browser-test-company",
+                    "discount_limits": {
+                        "salesperson_percent": "5.00",
+                        "manager_percent": "15.00",
+                    },
+                }
+            }
         elif path == "/api/company/settings" and method == "PATCH":
             state["company_name"] = payload["name"]
-            data = {"item": {
-                "name": state["company_name"],
-                "slug": "browser-test-company",
-                "discount_limits": {
-                    "salesperson_percent": payload["salesperson_discount_limit"],
-                    "manager_percent": payload["manager_discount_limit"],
-                },
-            }}
+            data = {
+                "item": {
+                    "name": state["company_name"],
+                    "slug": "browser-test-company",
+                    "discount_limits": {
+                        "salesperson_percent": payload["salesperson_discount_limit"],
+                        "manager_percent": payload["manager_discount_limit"],
+                    },
+                }
+            }
         elif path == "/api/team/invitations" and method == "POST":
             invitation = {
                 "id": "invitation-1",
@@ -402,9 +405,9 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
             member_role = page.get_by_role("combobox", name="Role for member@example.test")
             member_role.select_option("manager")
             page.get_by_role("button", name="Save role").click()
-            expect(
-                page.get_by_role("combobox", name="Role for member@example.test")
-            ).to_have_value("manager")
+            expect(page.get_by_role("combobox", name="Role for member@example.test")).to_have_value(
+                "manager"
+            )
             assert state["members"][1]["role"] == "manager"
 
             page.get_by_role("button", name="Suspend").click()
@@ -450,7 +453,9 @@ def test_viewer_role_cannot_see_write_or_admin_controls_in_browser(browser_serve
                 "user": {"id": "viewer-user-1", "email": "viewer@example.test"},
                 "companies": [
                     {"id": "test-company-1", "name": "Viewer Test Company", "role": "viewer"}
-                ] if state["signed_in"] else [],
+                ]
+                if state["signed_in"]
+                else [],
                 "selected_company": None,
             }
         elif path == "/api/auth/mfa/status":
@@ -511,7 +516,6 @@ def test_viewer_role_cannot_see_write_or_admin_controls_in_browser(browser_serve
             assert not page_errors, "Browser JavaScript errors: " + "; ".join(page_errors)
         finally:
             browser.close()
-
 
 
 def test_service_worker_keeps_private_api_online_only(browser_server):

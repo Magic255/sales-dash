@@ -76,7 +76,6 @@ def csrf_token():
     return jsonify({"csrf_token": generate_csrf()})
 
 
-
 def _verification_rate_limit_key():
     """Rate-limit verification requests by a keyed digest, never raw email."""
     data = request.get_json(silent=True)
@@ -113,11 +112,7 @@ def resend_verification():
 
     user = find_login_user(db.session, email)
     if user and user.is_active:
-        verified = bool(
-            db.session.scalar(
-                select(User.email_verified).where(User.id == user.id)
-            )
-        )
+        verified = bool(db.session.scalar(select(User.email_verified).where(User.id == user.id)))
         if not verified:
             raw_token = secrets.token_urlsafe(32)
             token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
@@ -125,9 +120,7 @@ def resend_verification():
             try:
                 # A resend invalidates every earlier outstanding link for this account.
                 db.session.execute(
-                    delete(EmailVerificationToken).where(
-                        EmailVerificationToken.user_id == user.id
-                    )
+                    delete(EmailVerificationToken).where(EmailVerificationToken.user_id == user.id)
                 )
                 db.session.add(
                     EmailVerificationToken(
@@ -291,9 +284,7 @@ def request_password_reset():
             try:
                 find_login_user(db.session, email)
                 db.session.execute(
-                    delete(PasswordResetToken).where(
-                        PasswordResetToken.token_hash == token_hash
-                    )
+                    delete(PasswordResetToken).where(PasswordResetToken.token_hash == token_hash)
                 )
                 db.session.commit()
             except Exception:
@@ -381,7 +372,6 @@ def confirm_password_reset():
             "message": "Your password has been reset. Sign in with your new password.",
         }
     )
-
 
 
 @auth_bp.post("/login")
@@ -478,8 +468,7 @@ def change_password(user):
             jsonify(
                 {
                     "error": (
-                        "Enter your current password and a new password of at least "
-                        "12 characters."
+                        "Enter your current password and a new password of at least 12 characters."
                     )
                 }
             ),
@@ -488,9 +477,7 @@ def change_password(user):
 
     if not user.password_hash:
         return (
-            jsonify(
-                {"error": "Complete password setup before changing your password."}
-            ),
+            jsonify({"error": "Complete password setup before changing your password."}),
             403,
         )
 
@@ -506,9 +493,7 @@ def change_password(user):
             pass
         else:
             return (
-                jsonify(
-                    {"error": "Choose a password different from your current password."}
-                ),
+                jsonify({"error": "Choose a password different from your current password."}),
                 400,
             )
 
@@ -528,15 +513,19 @@ def me():
     if user is None:
         return jsonify({"authenticated": False})
 
-    memberships = db.session.scalars(
-        select(CompanyMembership)
-        .options(joinedload(CompanyMembership.company))
-        .where(
-            CompanyMembership.user_id == user.id,
-            CompanyMembership.status == "active",
+    memberships = (
+        db.session.scalars(
+            select(CompanyMembership)
+            .options(joinedload(CompanyMembership.company))
+            .where(
+                CompanyMembership.user_id == user.id,
+                CompanyMembership.status == "active",
+            )
+            .order_by(CompanyMembership.created_at, CompanyMembership.company_id)
         )
-        .order_by(CompanyMembership.created_at, CompanyMembership.company_id)
-    ).unique().all()
+        .unique()
+        .all()
+    )
 
     companies = [
         {
@@ -552,9 +541,7 @@ def me():
     selected_company = None
     if selected_company_id:
         try:
-            membership = set_tenant_context(
-                db.session, user.id, UUID(selected_company_id)
-            )
+            membership = set_tenant_context(db.session, user.id, UUID(selected_company_id))
             selected_company = {
                 "id": str(membership.company_id),
                 "name": membership.company.name,

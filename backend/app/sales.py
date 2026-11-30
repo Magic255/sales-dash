@@ -75,9 +75,7 @@ def _ensure_batch_supplier_provenance(batch, data):
         batch.manufacturer_name = _text(data, "manufacturer_name", 160, required=True)
         changed = True
     if not batch.country_of_origin:
-        batch.country_of_origin = _country_code(
-            data.get("country_of_origin"), required=True
-        )
+        batch.country_of_origin = _country_code(data.get("country_of_origin"), required=True)
         changed = True
     return changed
 
@@ -85,7 +83,9 @@ def _ensure_batch_supplier_provenance(batch, data):
 def _category_compliance_policy(company_id, category_key, market_country):
     if not market_country:
         category_has_market_rules = db.session.scalar(
-            select(func.count()).select_from(CategoryCompliancePolicy).where(
+            select(func.count())
+            .select_from(CategoryCompliancePolicy)
+            .where(
                 CategoryCompliancePolicy.company_id == company_id,
                 CategoryCompliancePolicy.category_key == category_key,
             )
@@ -130,8 +130,13 @@ def _discount_percent(discount, subtotal):
 
 
 def _record_discount_application(
-    sale, user, prepared, order_discount, discount_percent,
-    approval_request, previous_discount_amount,
+    sale,
+    user,
+    prepared,
+    order_discount,
+    discount_percent,
+    approval_request,
+    previous_discount_amount,
 ):
     """Write an immutable audit event for every sale discount change."""
     if sale.discount_amount <= 0 and previous_discount_amount <= 0:
@@ -143,9 +148,7 @@ def _record_discount_application(
         else:
             product, quantity, line_discount, line_total = row
             unit_price = product.unit_price
-        remaining.append((
-            product, quantity, unit_price, line_discount, line_total
-        ))
+        remaining.append((product, quantity, unit_price, line_discount, line_total))
     remaining_total = sum((row[4] for row in remaining), Decimal("0.00"))
     allocated = Decimal("0.00")
     item_details = []
@@ -153,23 +156,23 @@ def _record_discount_application(
         if index == len(remaining) - 1:
             order_share = order_discount - allocated
         elif remaining_total > 0:
-            order_share = (
-                order_discount * line_total / remaining_total
-            ).quantize(CENT, rounding=ROUND_DOWN)
+            order_share = (order_discount * line_total / remaining_total).quantize(
+                CENT, rounding=ROUND_DOWN
+            )
             allocated += order_share
         else:
             order_share = Decimal("0.00")
-        effective_unit = (
-            (line_total - order_share) / quantity
-        ).quantize(CENT, rounding=ROUND_DOWN)
-        item_details.append({
-            "product_id": str(product.id),
-            "sku": product.sku,
-            "base_unit_price": str(unit_price),
-            "effective_unit_price": str(effective_unit),
-            "line_discount": str(line_discount),
-            "allocated_order_discount": str(order_share),
-        })
+        effective_unit = ((line_total - order_share) / quantity).quantize(CENT, rounding=ROUND_DOWN)
+        item_details.append(
+            {
+                "product_id": str(product.id),
+                "sku": product.sku,
+                "base_unit_price": str(unit_price),
+                "effective_unit_price": str(effective_unit),
+                "line_discount": str(line_discount),
+                "allocated_order_discount": str(order_share),
+            }
+        )
     record_audit_event(
         db.session,
         user.id,
@@ -182,13 +185,12 @@ def _record_discount_application(
             "old_discount_amount": str(previous_discount_amount),
             "new_discount_amount": str(sale.discount_amount),
             "discount_percent": str(discount_percent),
-            "approval_request_id": (
-                str(approval_request.id) if approval_request else None
-            ),
+            "approval_request_id": (str(approval_request.id) if approval_request else None),
             "approval_status": approval_request.status if approval_request else None,
             "approver_user_id": (
                 str(approval_request.approver_user_id)
-                if approval_request and approval_request.approver_user_id else None
+                if approval_request and approval_request.approver_user_id
+                else None
             ),
             "items": item_details,
         },
@@ -213,14 +215,16 @@ def _latest_discount_approval(sale_id, company_id):
 def _queue_notification(
     company_id, recipient_user_id, notification_type, title, message, sale_id=None
 ):
-    db.session.add(AppNotification(
-        company_id=company_id,
-        recipient_user_id=recipient_user_id,
-        related_sale_id=sale_id,
-        notification_type=notification_type,
-        title=title,
-        message=message,
-    ))
+    db.session.add(
+        AppNotification(
+            company_id=company_id,
+            recipient_user_id=recipient_user_id,
+            related_sale_id=sale_id,
+            notification_type=notification_type,
+            title=title,
+            message=message,
+        )
+    )
 
 
 def _queue_inventory_expiry_notifications(company_id, product, balances):
@@ -266,15 +270,17 @@ def _queue_inventory_expiry_notifications(company_id, product, balances):
         for recipient in recipients:
             try:
                 with db.session.begin_nested():
-                    db.session.add(AppNotification(
-                        company_id=company_id,
-                        recipient_user_id=recipient.user_id,
-                        related_batch_id=batch.id,
-                        dedupe_key=dedupe_key,
-                        notification_type=notification_type,
-                        title=title,
-                        message=message[:500],
-                    ))
+                    db.session.add(
+                        AppNotification(
+                            company_id=company_id,
+                            recipient_user_id=recipient.user_id,
+                            related_batch_id=batch.id,
+                            dedupe_key=dedupe_key,
+                            notification_type=notification_type,
+                            title=title,
+                            message=message[:500],
+                        )
+                    )
                     db.session.flush()
                 created = True
             except IntegrityError:
@@ -290,9 +296,7 @@ def _create_discount_approval_if_needed(sale, user, discount_percent, reason):
     salesperson_membership = db.session.get(
         CompanyMembership, (sale.company_id, sale.salesperson_user_id)
     )
-    salesperson_role = (
-        salesperson_membership.role if salesperson_membership else "viewer"
-    )
+    salesperson_role = salesperson_membership.role if salesperson_membership else "viewer"
     limit = _discount_limit(company, salesperson_role)
     previous = db.session.scalars(
         select(DiscountApprovalRequest)
@@ -309,9 +313,7 @@ def _create_discount_approval_if_needed(sale, user, discount_percent, reason):
     if limit is None or discount_percent <= limit:
         return None
     if not reason:
-        raise ValueError(
-            "This discount is above your role limit. Add an approval reason."
-        )
+        raise ValueError("This discount is above your role limit. Add an approval reason.")
     approval = DiscountApprovalRequest(
         company_id=sale.company_id,
         sale_id=sale.id,
@@ -322,7 +324,10 @@ def _create_discount_approval_if_needed(sale, user, discount_percent, reason):
     )
     db.session.add(approval)
     record_audit_event(
-        db.session, user.id, "discount_approval_requested", sale.company_id,
+        db.session,
+        user.id,
+        "discount_approval_requested",
+        sale.company_id,
         {
             "sale_id": str(sale.id),
             "discount_percent": str(discount_percent),
@@ -351,7 +356,6 @@ def _create_discount_approval_if_needed(sale, user, discount_percent, reason):
     return approval
 
 
-
 class PriceFloorError(ValueError):
     """A sale violates the configured product minimum selling price."""
 
@@ -374,26 +378,26 @@ def _check_price_floor(prepared, order_discount, user, override_reason, sale_id)
         if index == len(remaining) - 1:
             order_share = order_discount - allocated
         elif remaining_total > 0:
-            order_share = (
-                order_discount * remaining_line / remaining_total
-            ).quantize(CENT, rounding=ROUND_DOWN)
+            order_share = (order_discount * remaining_line / remaining_total).quantize(
+                CENT, rounding=ROUND_DOWN
+            )
             allocated += order_share
         else:
             order_share = Decimal("0.00")
         net_line = remaining_line - order_share
-        effective_unit = (net_line / quantity).quantize(
-            CENT, rounding=ROUND_DOWN
-        )
+        effective_unit = (net_line / quantity).quantize(CENT, rounding=ROUND_DOWN)
         if effective_unit < product.minimum_selling_price:
-            violations.append({
-                "product_id": str(product.id),
-                "sku": product.sku,
-                "base_unit_price": str(product.unit_price),
-                "minimum_selling_price": str(product.minimum_selling_price),
-                "effective_unit_price": str(effective_unit),
-                "line_discount": str(line_discount),
-                "allocated_order_discount": str(order_share),
-            })
+            violations.append(
+                {
+                    "product_id": str(product.id),
+                    "sku": product.sku,
+                    "base_unit_price": str(product.unit_price),
+                    "minimum_selling_price": str(product.minimum_selling_price),
+                    "effective_unit_price": str(effective_unit),
+                    "line_discount": str(line_discount),
+                    "allocated_order_discount": str(order_share),
+                }
+            )
     if not violations:
         return
     # The authoritative role is the active company membership, not a client field.
@@ -403,9 +407,11 @@ def _check_price_floor(prepared, order_discount, user, override_reason, sale_id)
     if not reason:
         raise PriceFloorError("An Admin price-floor override requires a reason.")
     record_audit_event(
-        db.session, user.id, "price_floor_override", _company_id(),
-        {"sale_id": str(sale_id) if sale_id else None,
-         "reason": reason, "items": violations},
+        db.session,
+        user.id,
+        "price_floor_override",
+        _company_id(),
+        {"sale_id": str(sale_id) if sale_id else None, "reason": reason, "items": violations},
     )
 
 
@@ -460,18 +466,26 @@ def _decimal(value, field, *, minimum=Decimal("0"), places=CENT):
 
 def _customer_json(item):
     return {
-        "id": str(item.id), "name": item.name, "email": item.email,
-        "phone": item.phone, "organization": item.organization,
-        "notes": item.notes, "is_active": item.is_active,
+        "id": str(item.id),
+        "name": item.name,
+        "email": item.email,
+        "phone": item.phone,
+        "organization": item.organization,
+        "notes": item.notes,
+        "is_active": item.is_active,
         "created_at": item.created_at.isoformat(),
     }
 
 
 def _product_json(item, *, include_cost=False):
     result = {
-        "id": str(item.id), "sku": item.sku, "name": item.name,
-        "description": item.description, "unit_price": str(item.unit_price),
-        "currency": item.currency, "is_active": item.is_active,
+        "id": str(item.id),
+        "sku": item.sku,
+        "name": item.name,
+        "description": item.description,
+        "unit_price": str(item.unit_price),
+        "currency": item.currency,
+        "is_active": item.is_active,
         "minimum_selling_price": str(item.minimum_selling_price),
         "track_inventory": item.track_inventory,
         "compliance_required": item.compliance_required,
@@ -487,14 +501,20 @@ def _product_json(item, *, include_cost=False):
 
 def _sale_json(item, customer_name=None, line_items=None):
     return {
-        "id": str(item.id), "sale_number": item.sale_number,
-        "customer_id": str(item.customer_id), "customer_name": customer_name,
+        "id": str(item.id),
+        "sale_number": item.sale_number,
+        "customer_id": str(item.customer_id),
+        "customer_name": customer_name,
         "salesperson_user_id": str(item.salesperson_user_id),
-        "status": item.status, "sale_date": item.sale_date.isoformat(),
-        "currency": item.currency, "subtotal": str(item.subtotal),
+        "status": item.status,
+        "sale_date": item.sale_date.isoformat(),
+        "currency": item.currency,
+        "subtotal": str(item.subtotal),
         "discount_amount": str(item.discount_amount),
-        "tax_amount": str(item.tax_amount), "total_amount": str(item.total_amount),
-        "notes": item.notes, "items": line_items or [],
+        "tax_amount": str(item.tax_amount),
+        "total_amount": str(item.total_amount),
+        "notes": item.notes,
+        "items": line_items or [],
         "created_at": item.created_at.isoformat(),
     }
 
@@ -557,9 +577,7 @@ def create_customer(user):
 @company_permission_required("manage_customers")
 def update_customer(_user, customer_id):
     item = db.session.scalar(
-        select(Customer).where(
-            Customer.id == customer_id, Customer.company_id == _company_id()
-        )
+        select(Customer).where(Customer.id == customer_id, Customer.company_id == _company_id())
     )
     if item is None:
         return jsonify({"error": "Customer not found."}), 404
@@ -568,14 +586,24 @@ def update_customer(_user, customer_id):
         return jsonify({"error": "Send a JSON object."}), 400
     try:
         for field, maximum in (
-            ("name", 160), ("email", 320), ("phone", 40),
-            ("organization", 160), ("notes", 2000),
+            ("name", 160),
+            ("email", 320),
+            ("phone", 40),
+            ("organization", 160),
+            ("notes", 2000),
         ):
             if field in data:
-                setattr(item, field, _text(
-                    data, field, maximum, required=(field == "name"),
-                    lower=(field == "email"),
-                ))
+                setattr(
+                    item,
+                    field,
+                    _text(
+                        data,
+                        field,
+                        maximum,
+                        required=(field == "name"),
+                        lower=(field == "email"),
+                    ),
+                )
         if "is_active" in data:
             if not isinstance(data["is_active"], bool):
                 raise ValueError("is_active must be true or false.")
@@ -652,9 +680,8 @@ def _batch_balances(company_id, product_id):
             "inflows": totals[batch.id]["inflows"],
             "writeoffs": totals[batch.id]["writeoffs"],
             "available": totals[batch.id]["on_hand"] - totals[batch.id]["reserved"],
-            "compliance_blocked": batch.compliance_status not in {
-                "approved", "exception_approved", "verified_not_required"
-            },
+            "compliance_blocked": batch.compliance_status
+            not in {"approved", "exception_approved", "verified_not_required"},
             "expired": batch.expiry_date is not None and batch.expiry_date < today,
             "expiring_soon": (
                 batch.expiry_date is not None
@@ -672,7 +699,8 @@ def _stock_balance(company_id, product_id):
     reserved = sum((item["reserved"] for item in balances), Decimal("0.000"))
     available = sum(
         (
-            item["available"] for item in balances
+            item["available"]
+            for item in balances
             if not item["expired"] and not item["compliance_blocked"]
         ),
         Decimal("0.000"),
@@ -681,8 +709,14 @@ def _stock_balance(company_id, product_id):
 
 
 def _allocate_fifo_movements(
-    company_id, product_id, quantity, movement_type, actor_user_id,
-    reason, reference=None, allow_expired=False,
+    company_id,
+    product_id,
+    quantity,
+    movement_type,
+    actor_user_id,
+    reason,
+    reference=None,
+    allow_expired=False,
 ):
     """Allocate a negative/reservation movement across oldest eligible batches."""
     balances = _batch_balances(company_id, product_id)
@@ -737,10 +771,12 @@ def _stock_movement_json(item, batch=None):
 def inventory_summary(_user):
     company_id = _company_id()
     products = db.session.scalars(
-        select(Product).where(
+        select(Product)
+        .where(
             Product.company_id == company_id,
             Product.track_inventory.is_(True),
-        ).order_by(Product.name)
+        )
+        .order_by(Product.name)
     ).all()
     items = []
     notifications_created = False
@@ -753,30 +789,26 @@ def inventory_summary(_user):
         on_hand = sum((row["on_hand"] for row in balances), Decimal("0.000"))
         reserved = sum((row["reserved"] for row in balances), Decimal("0.000"))
         expired_quantity = sum(
-            (
-                max(row["on_hand"], Decimal("0.000"))
-                for row in balances if row["expired"]
-            ),
+            (max(row["on_hand"], Decimal("0.000")) for row in balances if row["expired"]),
             Decimal("0.000"),
         )
         available = sum(
             (
-                row["available"] for row in balances
+                row["available"]
+                for row in balances
                 if not row["expired"] and not row["compliance_blocked"]
             ),
             Decimal("0.000"),
         )
         expiring_soon_quantity = sum(
-            (
-                max(row["available"], Decimal("0.000"))
-                for row in balances if row["expiring_soon"]
-            ),
+            (max(row["available"], Decimal("0.000")) for row in balances if row["expiring_soon"]),
             Decimal("0.000"),
         )
         quarantine_quantity = sum(
             (
                 max(row["on_hand"], Decimal("0.000"))
-                for row in balances if row["compliance_blocked"]
+                for row in balances
+                if row["compliance_blocked"]
             ),
             Decimal("0.000"),
         )
@@ -784,32 +816,43 @@ def inventory_summary(_user):
         inflows_total = sum((row["inflows"] for row in balances), Decimal("0.000"))
         writeoffs_total = sum((row["writeoffs"] for row in balances), Decimal("0.000"))
         status = (
-            "discontinued" if not product.is_active
-            else "expired" if available <= 0 and expired_quantity > 0
-            else "pending_verification" if available <= 0 and quarantine_quantity > 0
-            else "reserved" if available <= 0 and reserved > 0 and on_hand > 0
-            else "sold" if (
-                on_hand <= 0 and sold_total > 0
-                and sold_total >= inflows_total and writeoffs_total == 0
+            "discontinued"
+            if not product.is_active
+            else "expired"
+            if available <= 0 and expired_quantity > 0
+            else "pending_verification"
+            if available <= 0 and quarantine_quantity > 0
+            else "reserved"
+            if available <= 0 and reserved > 0 and on_hand > 0
+            else "sold"
+            if (
+                on_hand <= 0
+                and sold_total > 0
+                and sold_total >= inflows_total
+                and writeoffs_total == 0
             )
-            else "out_of_stock" if available <= 0
-            else "low_stock" if available <= product.low_stock_threshold
+            else "out_of_stock"
+            if available <= 0
+            else "low_stock"
+            if available <= product.low_stock_threshold
             else "available"
         )
-        items.append({
-            "product_id": str(product.id),
-            "sku": product.sku,
-            "name": product.name,
-            "currency": product.currency,
-            "stock_on_hand": str(on_hand),
-            "reserved_quantity": str(reserved),
-            "available_quantity": str(available),
-            "expired_quantity": str(expired_quantity),
-            "quarantine_quantity": str(quarantine_quantity),
-            "expiring_soon_quantity": str(expiring_soon_quantity),
-            "low_stock_threshold": str(product.low_stock_threshold),
-            "status": status,
-        })
+        items.append(
+            {
+                "product_id": str(product.id),
+                "sku": product.sku,
+                "name": product.name,
+                "currency": product.currency,
+                "stock_on_hand": str(on_hand),
+                "reserved_quantity": str(reserved),
+                "available_quantity": str(available),
+                "expired_quantity": str(expired_quantity),
+                "quarantine_quantity": str(quarantine_quantity),
+                "expiring_soon_quantity": str(expiring_soon_quantity),
+                "low_stock_threshold": str(product.low_stock_threshold),
+                "status": status,
+            }
+        )
     if notifications_created:
         db.session.commit()
     return jsonify({"items": items})
@@ -821,9 +864,7 @@ def inventory_summary(_user):
 def list_stock_batches(_user, product_id):
     company_id = _company_id()
     product = db.session.scalar(
-        select(Product).where(
-            Product.id == product_id, Product.company_id == company_id
-        )
+        select(Product).where(Product.id == product_id, Product.company_id == company_id)
     )
     if product is None:
         return jsonify({"error": "Product not found."}), 404
@@ -832,65 +873,76 @@ def list_stock_batches(_user, product_id):
     items = []
     for row in _batch_balances(company_id, product_id):
         batch = row["batch"]
-        items.append({
-            "id": str(batch.id),
-            "batch_code": batch.batch_code,
-            "serial_reference": batch.serial_reference,
-            "duplicate_certificate_reference": bool(
-                batch.certificate_reference and db.session.scalar(
-                    select(StockBatch.id).where(
-                        StockBatch.company_id == company_id,
-                        StockBatch.certificate_reference == batch.certificate_reference,
-                        StockBatch.id != batch.id,
-                    ).limit(1)
-                )
-            ),
-            "expiry_date": batch.expiry_date.isoformat() if batch.expiry_date else None,
-            "compliance_status": batch.compliance_status,
-            "supplier_id": str(batch.supplier_id) if batch.supplier_id else None,
-            "supplier_name": batch.supplier_name,
-            "supplier_invoice_reference": batch.supplier_invoice_reference,
-            "delivery_note_reference": batch.delivery_note_reference,
-            "manufacturer_name": batch.manufacturer_name,
-            "country_of_origin": batch.country_of_origin,
-            "qr_code_present": bool(batch.qr_code),
-            "authority_name": batch.authority_name,
-            "authority_role": batch.authority_role,
-            "certificate_reference": batch.certificate_reference,
-            "verification_method": batch.verification_method,
-            "verification_source_url": batch.verification_source_url,
-            "verification_reference": batch.verification_reference,
-            "verified_product_identifier": batch.verified_product_identifier,
-            "verified_scope": batch.verified_scope,
-            "accreditation_body_name": batch.accreditation_body_name,
-            "verified_at": batch.verified_at.isoformat() if batch.verified_at else None,
-            "stock_on_hand": str(row["on_hand"]),
-            "reserved_quantity": str(row["reserved"]),
-            "available_quantity": str(
-                Decimal("0.000")
-                if row["expired"] or row["compliance_blocked"]
-                else row["available"]
-            ),
-            "expired_quantity": str(
-                max(row["on_hand"], Decimal("0.000")) if row["expired"]
-                else Decimal("0.000")
-            ),
-            "status": (
-                "expired" if row["expired"] and row["on_hand"] > 0
-                else "pending_verification" if row["compliance_blocked"] and row["on_hand"] > 0
-                else "reserved" if row["available"] <= 0 and row["reserved"] > 0
-                else "sold" if (
-                    row["on_hand"] <= 0 and row["sold"] > 0
-                    and row["sold"] >= row["inflows"] and row["writeoffs"] == 0
-                )
-                else "out_of_stock" if row["available"] <= 0
-                else "expiring_soon" if row["expiring_soon"]
-                else "available"
-            ),
-            "received_at": batch.created_at.isoformat(),
-        })
+        items.append(
+            {
+                "id": str(batch.id),
+                "batch_code": batch.batch_code,
+                "serial_reference": batch.serial_reference,
+                "duplicate_certificate_reference": bool(
+                    batch.certificate_reference
+                    and db.session.scalar(
+                        select(StockBatch.id)
+                        .where(
+                            StockBatch.company_id == company_id,
+                            StockBatch.certificate_reference == batch.certificate_reference,
+                            StockBatch.id != batch.id,
+                        )
+                        .limit(1)
+                    )
+                ),
+                "expiry_date": batch.expiry_date.isoformat() if batch.expiry_date else None,
+                "compliance_status": batch.compliance_status,
+                "supplier_id": str(batch.supplier_id) if batch.supplier_id else None,
+                "supplier_name": batch.supplier_name,
+                "supplier_invoice_reference": batch.supplier_invoice_reference,
+                "delivery_note_reference": batch.delivery_note_reference,
+                "manufacturer_name": batch.manufacturer_name,
+                "country_of_origin": batch.country_of_origin,
+                "qr_code_present": bool(batch.qr_code),
+                "authority_name": batch.authority_name,
+                "authority_role": batch.authority_role,
+                "certificate_reference": batch.certificate_reference,
+                "verification_method": batch.verification_method,
+                "verification_source_url": batch.verification_source_url,
+                "verification_reference": batch.verification_reference,
+                "verified_product_identifier": batch.verified_product_identifier,
+                "verified_scope": batch.verified_scope,
+                "accreditation_body_name": batch.accreditation_body_name,
+                "verified_at": batch.verified_at.isoformat() if batch.verified_at else None,
+                "stock_on_hand": str(row["on_hand"]),
+                "reserved_quantity": str(row["reserved"]),
+                "available_quantity": str(
+                    Decimal("0.000")
+                    if row["expired"] or row["compliance_blocked"]
+                    else row["available"]
+                ),
+                "expired_quantity": str(
+                    max(row["on_hand"], Decimal("0.000")) if row["expired"] else Decimal("0.000")
+                ),
+                "status": (
+                    "expired"
+                    if row["expired"] and row["on_hand"] > 0
+                    else "pending_verification"
+                    if row["compliance_blocked"] and row["on_hand"] > 0
+                    else "reserved"
+                    if row["available"] <= 0 and row["reserved"] > 0
+                    else "sold"
+                    if (
+                        row["on_hand"] <= 0
+                        and row["sold"] > 0
+                        and row["sold"] >= row["inflows"]
+                        and row["writeoffs"] == 0
+                    )
+                    else "out_of_stock"
+                    if row["available"] <= 0
+                    else "expiring_soon"
+                    if row["expiring_soon"]
+                    else "available"
+                ),
+                "received_at": batch.created_at.isoformat(),
+            }
+        )
     return jsonify({"items": items})
-
 
 
 def _compliance_evidence_cipher():
@@ -927,10 +979,12 @@ def upload_stock_batch_compliance_evidence(user, batch_id):
     if cipher is None:
         return jsonify({"error": "Private evidence storage is not configured."}), 503
     batch = db.session.scalar(
-        select(StockBatch).where(
+        select(StockBatch)
+        .where(
             StockBatch.id == batch_id,
             StockBatch.company_id == company_id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if batch is None:
         return jsonify({"error": "Stock batch not found."}), 404
@@ -952,9 +1006,9 @@ def upload_stock_batch_compliance_evidence(user, batch_id):
     }
     extension = "." + filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
     if not content_type or extension not in expected_extensions.get(content_type, set()):
-        return jsonify({
-            "error": "Upload a genuine PDF, JPEG, PNG or WebP file with a matching extension."
-        }), 400
+        return jsonify(
+            {"error": "Upload a genuine PDF, JPEG, PNG or WebP file with a matching extension."}
+        ), 400
 
     evidence = ComplianceEvidenceFile(
         company_id=company_id,
@@ -969,7 +1023,10 @@ def upload_stock_batch_compliance_evidence(user, batch_id):
     db.session.add(evidence)
     db.session.flush()
     record_audit_event(
-        db.session, user.id, "product_compliance_evidence_uploaded", company_id,
+        db.session,
+        user.id,
+        "product_compliance_evidence_uploaded",
+        company_id,
         {
             "batch_id": str(batch.id),
             "evidence_file_id": str(evidence.id),
@@ -1006,23 +1063,29 @@ def list_stock_batch_compliance_evidence(_user, batch_id):
     if batch is None:
         return jsonify({"error": "Stock batch not found."}), 404
     rows = db.session.scalars(
-        select(ComplianceEvidenceFile).where(
+        select(ComplianceEvidenceFile)
+        .where(
             ComplianceEvidenceFile.company_id == company_id,
             ComplianceEvidenceFile.batch_id == batch_id,
-        ).order_by(ComplianceEvidenceFile.created_at.desc(), ComplianceEvidenceFile.id.desc())
+        )
+        .order_by(ComplianceEvidenceFile.created_at.desc(), ComplianceEvidenceFile.id.desc())
     ).all()
-    return jsonify({"items": [
+    return jsonify(
         {
-            "id": str(row.id),
-            "filename": row.original_filename,
-            "content_type": row.content_type,
-            "size_bytes": row.size_bytes,
-            "sha256": row.sha256,
-            "created_at": row.created_at.isoformat(),
-            "download_url": f"/api/stock-batches/{batch_id}/evidence/{row.id}",
+            "items": [
+                {
+                    "id": str(row.id),
+                    "filename": row.original_filename,
+                    "content_type": row.content_type,
+                    "size_bytes": row.size_bytes,
+                    "sha256": row.sha256,
+                    "created_at": row.created_at.isoformat(),
+                    "download_url": f"/api/stock-batches/{batch_id}/evidence/{row.id}",
+                }
+                for row in rows
+            ]
         }
-        for row in rows
-    ]})
+    )
 
 
 @sales_bp.get("/stock-batches/<uuid:batch_id>/evidence/<uuid:evidence_id>")
@@ -1031,9 +1094,9 @@ def list_stock_batch_compliance_evidence(_user, batch_id):
 def download_stock_batch_compliance_evidence(user, batch_id, evidence_id):
     company_id = _company_id()
     if g.company_membership.role not in {"admin", "manager"}:
-        return jsonify({
-            "error": "Only authorised compliance verifiers can download evidence."
-        }), 403
+        return jsonify(
+            {"error": "Only authorised compliance verifiers can download evidence."}
+        ), 403
     evidence = db.session.scalar(
         select(ComplianceEvidenceFile).where(
             ComplianceEvidenceFile.id == evidence_id,
@@ -1059,7 +1122,10 @@ def download_stock_batch_compliance_evidence(user, batch_id, evidence_id):
         )
         return jsonify({"error": "Evidence file is unavailable."}), 500
     record_audit_event(
-        db.session, user.id, "product_compliance_evidence_downloaded", company_id,
+        db.session,
+        user.id,
+        "product_compliance_evidence_downloaded",
+        company_id,
         {"batch_id": str(batch_id), "evidence_file_id": str(evidence_id)},
     )
     db.session.commit()
@@ -1083,10 +1149,12 @@ def verify_stock_batch_compliance(user, batch_id):
     """Record an independent, evidence-backed compliance decision for one batch."""
     company_id = _company_id()
     batch = db.session.scalar(
-        select(StockBatch).where(
+        select(StockBatch)
+        .where(
             StockBatch.id == batch_id,
             StockBatch.company_id == company_id,
-        ).with_for_update()
+        )
+        .with_for_update()
     )
     if batch is None:
         return jsonify({"error": "Stock batch not found."}), 404
@@ -1099,30 +1167,30 @@ def verify_stock_batch_compliance(user, batch_id):
         return jsonify({"error": "Send a JSON object."}), 400
     try:
         decision = _text(data, "decision", 32, required=True, lower=True)
-        if decision not in {
-            "approve", "reject", "recall", "exception", "release_not_required"
-        }:
+        if decision not in {"approve", "reject", "recall", "exception", "release_not_required"}:
             raise ValueError("Unsupported compliance decision.")
         notes = _text(data, "notes", 1000, required=(decision != "approve"))
         product = db.session.scalar(
-            select(Product).where(
-                Product.company_id == company_id, Product.id == batch.product_id
-            )
+            select(Product).where(Product.company_id == company_id, Product.id == batch.product_id)
         )
-        policy = _category_compliance_policy(
-            company_id, product.category_key, product.market_country
-        ) if product else None
+        policy = (
+            _category_compliance_policy(company_id, product.category_key, product.market_country)
+            if product
+            else None
+        )
         if (
             decision in {"approve", "exception", "release_not_required"}
             and policy
             and not (policy.requirement_source_url and policy.requirement_reference)
         ):
-            return jsonify({
-                "error": (
-                    "Complete the category policy's source and reference before "
-                    "releasing stock."
-                ),
-            }), 409
+            return jsonify(
+                {
+                    "error": (
+                        "Complete the category policy's source and reference before "
+                        "releasing stock."
+                    ),
+                }
+            ), 409
         if decision == "exception":
             if (
                 g.company_membership.role != "admin"
@@ -1130,9 +1198,9 @@ def verify_stock_batch_compliance(user, batch_id):
                 or policy.approval_mode != "admin_exception"
                 or policy.legal_requirement
             ):
-                return jsonify({
-                    "error": "Admin exceptions are unavailable for legally required approvals."
-                }), 403
+                return jsonify(
+                    {"error": "Admin exceptions are unavailable for legally required approvals."}
+                ), 403
             provenance_changed = _ensure_batch_supplier_provenance(batch, data)
             if provenance_changed and not notes:
                 raise ValueError("Record a reason when completing legacy supplier details.")
@@ -1161,9 +1229,9 @@ def verify_stock_batch_compliance(user, batch_id):
                 or policy.legal_requirement
                 or (product is not None and product.compliance_required)
             ):
-                return jsonify({
-                    "error": "A not-required category policy must be configured before release."
-                }), 409
+                return jsonify(
+                    {"error": "A not-required category policy must be configured before release."}
+                ), 409
             provenance_changed = _ensure_batch_supplier_provenance(batch, data)
             if provenance_changed and not notes:
                 raise ValueError("Record a reason when completing legacy supplier details.")
@@ -1193,30 +1261,39 @@ def verify_stock_batch_compliance(user, batch_id):
             authority_country = _country_code(data.get("authority_country"), required=True)
             authority_role = _text(data, "authority_role", 32, required=True, lower=True)
             if authority_role not in {
-                "standards_body", "regulator", "certification_body",
-                "accreditation_body", "testing_lab", "inspection_body", "other",
+                "standards_body",
+                "regulator",
+                "certification_body",
+                "accreditation_body",
+                "testing_lab",
+                "inspection_body",
+                "other",
             }:
                 raise ValueError("Unsupported issuing authority role.")
-            certificate_reference = _text(
-                data, "certificate_reference", 160, required=True
-            ).upper()
-            verification_method = _text(
-                data, "verification_method", 32, required=True, lower=True
-            )
+            certificate_reference = _text(data, "certificate_reference", 160, required=True).upper()
+            verification_method = _text(data, "verification_method", 32, required=True, lower=True)
             if verification_method not in {
-                "official_registry", "accreditation_scope",
-                "issuer_confirmation", "document_review",
+                "official_registry",
+                "accreditation_scope",
+                "issuer_confirmation",
+                "document_review",
             }:
                 raise ValueError("Unsupported verification method.")
-            duplicate_certificate = db.session.scalar(
-                select(StockBatch.id).where(
-                    StockBatch.company_id == company_id,
-                    StockBatch.certificate_reference == certificate_reference,
-                    StockBatch.id != batch.id,
-                ).limit(1)
-            ) is not None
+            duplicate_certificate = (
+                db.session.scalar(
+                    select(StockBatch.id)
+                    .where(
+                        StockBatch.company_id == company_id,
+                        StockBatch.certificate_reference == certificate_reference,
+                        StockBatch.id != batch.id,
+                    )
+                    .limit(1)
+                )
+                is not None
+            )
             if duplicate_certificate and verification_method not in {
-                "official_registry", "issuer_confirmation"
+                "official_registry",
+                "issuer_confirmation",
             }:
                 raise ValueError(
                     "A duplicated certificate reference requires official-registry "
@@ -1254,9 +1331,11 @@ def verify_stock_batch_compliance(user, batch_id):
             )
             if evidence_file is None:
                 raise ValueError("Upload private evidence for this batch before approval.")
-            if policy and policy.legal_requirement and verification_method not in {
-                "official_registry", "issuer_confirmation"
-            }:
+            if (
+                policy
+                and policy.legal_requirement
+                and verification_method not in {"official_registry", "issuer_confirmation"}
+            ):
                 raise ValueError(
                     "Legally required approval must be checked against an official registry "
                     "or confirmed directly with the issuing authority."
@@ -1265,9 +1344,8 @@ def verify_stock_batch_compliance(user, batch_id):
             if (
                 policy
                 and policy.approval_mode in {"required", "admin_exception"}
-                and authority_name.casefold() not in {
-                    value.casefold() for value in policy.accepted_authorities
-                }
+                and authority_name.casefold()
+                not in {value.casefold() for value in policy.accepted_authorities}
             ):
                 raise ValueError("The issuing authority is not on this category policy allow-list.")
             batch.qr_code = qr_code
@@ -1290,7 +1368,8 @@ def verify_stock_batch_compliance(user, batch_id):
         if decision in {"reject", "recall"}:
             batch.compliance_status = "rejected" if decision == "reject" else "recalled"
             event_type = (
-                "product_compliance_rejected" if decision == "reject"
+                "product_compliance_rejected"
+                if decision == "reject"
                 else "product_compliance_recalled"
             )
             if decision == "recall":
@@ -1329,7 +1408,10 @@ def verify_stock_batch_compliance(user, batch_id):
         audit_batches = affected_batches if decision == "recall" else [batch]
         for affected in audit_batches:
             record_audit_event(
-                db.session, user.id, event_type, company_id,
+                db.session,
+                user.id,
+                event_type,
+                company_id,
                 {
                     "product_id": str(affected.product_id),
                     "batch_id": str(affected.id),
@@ -1351,7 +1433,8 @@ def verify_stock_batch_compliance(user, batch_id):
                     "evidence_reference_present": bool(affected.evidence_reference),
                     "evidence_file_id": (
                         str(evidence_file.id)
-                        if decision in {"approve", "release_not_required", "exception"} else None
+                        if decision in {"approve", "release_not_required", "exception"}
+                        else None
                     ),
                     "supplier_name": affected.supplier_name,
                     "supplier_invoice_reference": affected.supplier_invoice_reference,
@@ -1385,9 +1468,9 @@ def verify_stock_batch_compliance(user, batch_id):
         if current_app.testing:
             current_app.logger.exception("Compliance review validation failed in tests.")
         db.session.rollback()
-        return jsonify({
-            "error": "Invalid compliance review. Check the required evidence and fields."
-        }), 400
+        return jsonify(
+            {"error": "Invalid compliance review. Check the required evidence and fields."}
+        ), 400
     return jsonify({"item": result})
 
 
@@ -1397,9 +1480,7 @@ def verify_stock_batch_compliance(user, batch_id):
 def list_stock_movements(_user, product_id):
     company_id = _company_id()
     product = db.session.scalar(
-        select(Product).where(
-            Product.id == product_id, Product.company_id == company_id
-        )
+        select(Product).where(Product.id == product_id, Product.company_id == company_id)
     )
     if product is None:
         return jsonify({"error": "Product not found."}), 404
@@ -1416,24 +1497,27 @@ def list_stock_movements(_user, product_id):
     ).all()
     on_hand, reserved, available = _stock_balance(company_id, product_id)
     batch_ids = {item.batch_id for item in rows if item.batch_id}
-    batches = db.session.scalars(
-        select(StockBatch).where(
-            StockBatch.company_id == company_id,
-            StockBatch.id.in_(batch_ids),
-        )
-    ).all() if batch_ids else []
+    batches = (
+        db.session.scalars(
+            select(StockBatch).where(
+                StockBatch.company_id == company_id,
+                StockBatch.id.in_(batch_ids),
+            )
+        ).all()
+        if batch_ids
+        else []
+    )
     batch_by_id = {batch.id: batch for batch in batches}
-    return jsonify({
-        "items": [
-            _stock_movement_json(item, batch_by_id.get(item.batch_id))
-            for item in rows
-        ],
-        "balance": {
-            "stock_on_hand": str(on_hand),
-            "reserved_quantity": str(reserved),
-            "available_quantity": str(available),
-        },
-    })
+    return jsonify(
+        {
+            "items": [_stock_movement_json(item, batch_by_id.get(item.batch_id)) for item in rows],
+            "balance": {
+                "stock_on_hand": str(on_hand),
+                "reserved_quantity": str(reserved),
+                "available_quantity": str(available),
+            },
+        }
+    )
 
 
 @sales_bp.post("/products/<uuid:product_id>/stock-movements")
@@ -1442,9 +1526,9 @@ def list_stock_movements(_user, product_id):
 def create_stock_movement(user, product_id):
     company_id = _company_id()
     product = db.session.scalar(
-        select(Product).where(
-            Product.id == product_id, Product.company_id == company_id
-        ).with_for_update()
+        select(Product)
+        .where(Product.id == product_id, Product.company_id == company_id)
+        .with_for_update()
     )
     if product is None:
         return jsonify({"error": "Product not found."}), 404
@@ -1456,16 +1540,23 @@ def create_stock_movement(user, product_id):
     try:
         movement_type = _text(data, "movement_type", 24, required=True, lower=True)
         allowed = {
-            "received", "returned", "damaged", "adjustment_increase",
-            "adjustment_decrease", "reserved", "released",
+            "received",
+            "returned",
+            "damaged",
+            "adjustment_increase",
+            "adjustment_decrease",
+            "reserved",
+            "released",
         }
         if movement_type not in allowed:
             raise ValueError("Unsupported stock movement type.")
         if movement_type.startswith("adjustment_") and g.company_membership.role != "admin":
             return jsonify({"error": "Only Admins can make stock adjustments."}), 403
         quantity = _decimal(
-            data.get("quantity"), "quantity",
-            minimum=Decimal("0.001"), places=MILLI,
+            data.get("quantity"),
+            "quantity",
+            minimum=Decimal("0.001"),
+            places=MILLI,
         )
         reason = _text(data, "reason", 1000, required=True)
         reference = _text(data, "reference", 120)
@@ -1480,9 +1571,11 @@ def create_stock_movement(user, product_id):
                     supplier_id = UUID(raw_supplier_id)
                 except ValueError:
                     raise ValueError("Select a valid approved supplier.") from None
-                supplier = db.session.scalar(select(Supplier).where(
-                    Supplier.id == supplier_id, Supplier.company_id == company_id
-                ).with_for_update())
+                supplier = db.session.scalar(
+                    select(Supplier)
+                    .where(Supplier.id == supplier_id, Supplier.company_id == company_id)
+                    .with_for_update()
+                )
                 if supplier is None:
                     raise ValueError("The selected supplier does not belong to this company.")
                 if supplier.status != "approved":
@@ -1500,7 +1593,9 @@ def create_stock_movement(user, product_id):
             else:
                 supplier_name = supplier_name or None
             supplier_invoice_reference = _text(
-                data, "supplier_invoice_reference", 120,
+                data,
+                "supplier_invoice_reference",
+                120,
             )
             delivery_note_reference = _text(data, "delivery_note_reference", 120)
             manufacturer_name = _text(
@@ -1545,29 +1640,31 @@ def create_stock_movement(user, product_id):
             )
             db.session.add(batch)
             db.session.flush()
-            created.append(StockMovement(
-                company_id=company_id,
-                product_id=product_id,
-                batch_id=batch.id,
-                actor_user_id=user.id,
-                movement_type=movement_type,
-                quantity=quantity,
-                reason=reason,
-                reference=reference,
-            ))
+            created.append(
+                StockMovement(
+                    company_id=company_id,
+                    product_id=product_id,
+                    batch_id=batch.id,
+                    actor_user_id=user.id,
+                    movement_type=movement_type,
+                    quantity=quantity,
+                    reason=reason,
+                    reference=reference,
+                )
+            )
         else:
-            created.extend(_allocate_fifo_movements(
-                company_id,
-                product_id,
-                quantity,
-                movement_type,
-                user.id,
-                reason,
-                reference,
-                allow_expired=movement_type in {
-                    "damaged", "adjustment_decrease", "released"
-                },
-            ))
+            created.extend(
+                _allocate_fifo_movements(
+                    company_id,
+                    product_id,
+                    quantity,
+                    movement_type,
+                    user.id,
+                    reason,
+                    reference,
+                    allow_expired=movement_type in {"damaged", "adjustment_decrease", "released"},
+                )
+            )
         db.session.add_all(created)
         db.session.flush()
         on_hand, reserved, available = _stock_balance(company_id, product_id)
@@ -1578,21 +1675,20 @@ def create_stock_movement(user, product_id):
         return jsonify({"error": str(error)}), 400
     except IntegrityError:
         db.session.rollback()
-        return jsonify({
-            "error": "The batch code already exists or the stock movement could not be recorded."
-        }), 409
-    return jsonify({
-        "item": result[0] if result else None,
-        "items": result,
-        "balance": {
-            "stock_on_hand": str(on_hand),
-            "reserved_quantity": str(reserved),
-            "available_quantity": str(available),
-        },
-    }), 201
-
-
-
+        return jsonify(
+            {"error": "The batch code already exists or the stock movement could not be recorded."}
+        ), 409
+    return jsonify(
+        {
+            "item": result[0] if result else None,
+            "items": result,
+            "balance": {
+                "stock_on_hand": str(on_hand),
+                "reserved_quantity": str(reserved),
+                "available_quantity": str(available),
+            },
+        }
+    ), 201
 
 
 @sales_bp.get("/compliance-policies")
@@ -1607,20 +1703,24 @@ def list_category_compliance_policies(_user):
             CategoryCompliancePolicy.category_key,
         )
     ).all()
-    return jsonify({"items": [
+    return jsonify(
         {
-            "id": str(row.id),
-            "category_key": row.category_key,
-            "market_country": row.market_country,
-            "approval_mode": row.approval_mode,
-            "legal_requirement": row.legal_requirement,
-            "requirement_source_url": row.requirement_source_url,
-            "requirement_reference": row.requirement_reference,
-            "accepted_authorities": row.accepted_authorities,
-            "updated_at": row.updated_at.isoformat(),
+            "items": [
+                {
+                    "id": str(row.id),
+                    "category_key": row.category_key,
+                    "market_country": row.market_country,
+                    "approval_mode": row.approval_mode,
+                    "legal_requirement": row.legal_requirement,
+                    "requirement_source_url": row.requirement_source_url,
+                    "requirement_reference": row.requirement_reference,
+                    "accepted_authorities": row.accepted_authorities,
+                    "updated_at": row.updated_at.isoformat(),
+                }
+                for row in rows
+            ]
         }
-        for row in rows
-    ]})
+    )
 
 
 @sales_bp.post("/compliance-policies")
@@ -1674,17 +1774,22 @@ def save_category_compliance_policy(user):
                 cleaned.append(name)
         company_id = _company_id()
         policy = db.session.scalar(
-            select(CategoryCompliancePolicy).where(
+            select(CategoryCompliancePolicy)
+            .where(
                 CategoryCompliancePolicy.company_id == company_id,
                 CategoryCompliancePolicy.category_key == category_key,
                 CategoryCompliancePolicy.market_country == market_country,
-            ).with_for_update()
+            )
+            .with_for_update()
         )
         if policy is None:
             policy = CategoryCompliancePolicy(
-                company_id=company_id, category_key=category_key,
-                market_country=market_country, approval_mode=approval_mode,
-                accepted_authorities=cleaned, updated_by_user_id=user.id,
+                company_id=company_id,
+                category_key=category_key,
+                market_country=market_country,
+                approval_mode=approval_mode,
+                accepted_authorities=cleaned,
+                updated_by_user_id=user.id,
                 legal_requirement=legal_requirement,
                 requirement_source_url=requirement_source_url,
                 requirement_reference=requirement_reference,
@@ -1703,32 +1808,41 @@ def save_category_compliance_policy(user):
             policy.requirement_reference = requirement_reference
             policy.updated_by_user_id = user.id
         affected = db.session.scalars(
-            select(Product).where(
+            select(Product)
+            .where(
                 Product.company_id == company_id,
                 Product.category_key == category_key,
                 Product.market_country == market_country,
-            ).with_for_update()
+            )
+            .with_for_update()
         ).all()
         if approval_mode in {"required", "admin_exception"}:
             for product in affected:
                 product.compliance_required = True
         for product in affected:
             batches = db.session.scalars(
-                select(StockBatch).where(
+                select(StockBatch)
+                .where(
                     StockBatch.company_id == company_id,
                     StockBatch.product_id == product.id,
                     StockBatch.compliance_status.in_(
                         ["approved", "exception_approved", "verified_not_required"]
                     ),
-                ).with_for_update()
+                )
+                .with_for_update()
             ).all()
             for batch in batches:
                 batch.compliance_status = "pending_verification"
         record_audit_event(
-            db.session, user.id, "product_compliance_policy_updated", company_id,
+            db.session,
+            user.id,
+            "product_compliance_policy_updated",
+            company_id,
             {
-                "category_key": category_key, "market_country": market_country,
-                "approval_mode": approval_mode, "accepted_authorities": cleaned,
+                "category_key": category_key,
+                "market_country": market_country,
+                "approval_mode": approval_mode,
+                "accepted_authorities": cleaned,
                 "legal_requirement": legal_requirement,
                 "requirement_source_url": requirement_source_url,
                 "requirement_reference": requirement_reference,
@@ -1771,10 +1885,14 @@ def list_products(_user):
         pattern = f"%{search[:100]}%"
         query = query.where(Product.name.ilike(pattern) | Product.sku.ilike(pattern))
     items = db.session.scalars(query.order_by(Product.name).limit(100)).all()
-    return jsonify({"items": [
-        _product_json(item, include_cost=(g.company_membership.role == "admin"))
-        for item in items
-    ]})
+    return jsonify(
+        {
+            "items": [
+                _product_json(item, include_cost=(g.company_membership.role == "admin"))
+                for item in items
+            ]
+        }
+    )
 
 
 @sales_bp.post("/products")
@@ -1805,13 +1923,13 @@ def create_product(user):
             category_key=_text(data, "category_key", 80, lower=True) or "general",
             market_country=_country_code(data.get("market_country")),
             low_stock_threshold=_decimal(
-                data.get("low_stock_threshold", "0"), "low_stock_threshold",
+                data.get("low_stock_threshold", "0"),
+                "low_stock_threshold",
                 places=MILLI,
             ),
         )
         if not all(
-            char.isascii() and (char.isalnum() or char in "-_")
-            for char in item.category_key
+            char.isascii() and (char.isalnum() or char in "-_") for char in item.category_key
         ):
             raise ValueError("Category must use letters, numbers, hyphens or underscores.")
         _apply_category_compliance_policy(item)
@@ -1826,16 +1944,24 @@ def create_product(user):
         db.session.add(item)
         db.session.flush()
         record_audit_event(
-            db.session, user.id, "product_created", _company_id(),
-            {"product_id": str(item.id), "sku": item.sku, "name": item.name,
-             "unit_price": str(item.unit_price), "cost_price": str(item.cost_price),
-             "minimum_selling_price": str(item.minimum_selling_price),
-             "track_inventory": item.track_inventory,
-             "category_key": item.category_key,
-             "market_country": item.market_country,
-             "compliance_required": item.compliance_required,
-             "low_stock_threshold": str(item.low_stock_threshold),
-             "currency": item.currency},
+            db.session,
+            user.id,
+            "product_created",
+            _company_id(),
+            {
+                "product_id": str(item.id),
+                "sku": item.sku,
+                "name": item.name,
+                "unit_price": str(item.unit_price),
+                "cost_price": str(item.cost_price),
+                "minimum_selling_price": str(item.minimum_selling_price),
+                "track_inventory": item.track_inventory,
+                "category_key": item.category_key,
+                "market_country": item.market_country,
+                "compliance_required": item.compliance_required,
+                "low_stock_threshold": str(item.low_stock_threshold),
+                "currency": item.currency,
+            },
         )
         result = _product_json(item, include_cost=True)
         db.session.commit()
@@ -1853,9 +1979,9 @@ def create_product(user):
 @company_permission_required("manage_product_catalog")
 def update_product(user, product_id):
     item = db.session.scalar(
-        select(Product).where(
-            Product.id == product_id, Product.company_id == _company_id()
-        ).with_for_update()
+        select(Product)
+        .where(Product.id == product_id, Product.company_id == _company_id())
+        .with_for_update()
     )
     if item is None:
         return jsonify({"error": "Product not found."}), 404
@@ -1864,46 +1990,52 @@ def update_product(user, product_id):
         return jsonify({"error": "Send a JSON object."}), 400
     if data.get("track_inventory") is False and item.track_inventory:
         movement_count = db.session.scalar(
-            select(func.count()).select_from(StockMovement).where(
+            select(func.count())
+            .select_from(StockMovement)
+            .where(
                 StockMovement.company_id == _company_id(),
                 StockMovement.product_id == item.id,
             )
         )
         if movement_count:
-            return jsonify({
-                "error": "Inventory tracking cannot be disabled after stock movements are recorded."
-            }), 409
+            return jsonify(
+                {
+                    "error": "Inventory tracking cannot be disabled after stock movements are recorded."  # noqa: E501
+                }
+            ), 409
     before = {
-        "sku": item.sku, "name": item.name, "description": item.description,
-        "unit_price": str(item.unit_price), "cost_price": str(item.cost_price),
+        "sku": item.sku,
+        "name": item.name,
+        "description": item.description,
+        "unit_price": str(item.unit_price),
+        "cost_price": str(item.cost_price),
         "minimum_selling_price": str(item.minimum_selling_price),
         "track_inventory": item.track_inventory,
         "compliance_required": item.compliance_required,
         "category_key": item.category_key,
         "market_country": item.market_country,
         "low_stock_threshold": str(item.low_stock_threshold),
-        "currency": item.currency, "is_active": item.is_active,
+        "currency": item.currency,
+        "is_active": item.is_active,
     }
     current_policy = (
-        _category_compliance_policy(
-            item.company_id, item.category_key, item.market_country
-        )
-        if item.market_country else None
+        _category_compliance_policy(item.company_id, item.category_key, item.market_country)
+        if item.market_country
+        else None
     )
     if current_policy and current_policy.legal_requirement:
         requested_category = data.get("category_key", item.category_key)
         requested_market = data.get("market_country", item.market_country)
-        if (
-            requested_category != item.category_key
-            or requested_market != item.market_country
-        ):
-            return jsonify({
-                "error": (
-                    "A product governed by a legal requirement cannot be reclassified "
-                    "through the normal product edit. Use a separately reviewed "
-                    "legal-policy process."
-                )
-            }), 409
+        if requested_category != item.category_key or requested_market != item.market_country:
+            return jsonify(
+                {
+                    "error": (
+                        "A product governed by a legal requirement cannot be reclassified "
+                        "through the normal product edit. Use a separately reviewed "
+                        "legal-policy process."
+                    )
+                }
+            ), 409
     try:
         if "sku" in data:
             item.sku = _text(data, "sku", 64, required=True, upper=True)
@@ -1924,24 +2056,21 @@ def update_product(user, product_id):
         if "category_key" in data:
             item.category_key = _text(data, "category_key", 80, required=True, lower=True)
             if not all(
-                char.isascii() and (char.isalnum() or char in "-_")
-                for char in item.category_key
+                char.isascii() and (char.isalnum() or char in "-_") for char in item.category_key
             ):
                 raise ValueError("Category must use letters, numbers, hyphens or underscores.")
         if "market_country" in data:
             item.market_country = _country_code(data["market_country"])
         if "compliance_required" in data:
-            item.compliance_required = _boolean(
-                data["compliance_required"], "compliance_required"
-            )
+            item.compliance_required = _boolean(data["compliance_required"], "compliance_required")
         _apply_category_compliance_policy(item)
-        compliance_enabled = (
-            not before["compliance_required"] and item.compliance_required
-        )
+        compliance_enabled = not before["compliance_required"] and item.compliance_required
         identity_changed = item.sku != before["sku"] or item.name != before["name"]
         reclassified = (
-            "category_key" in data or "market_country" in data
-            or compliance_enabled or identity_changed
+            "category_key" in data
+            or "market_country" in data
+            or compliance_enabled
+            or identity_changed
         )
         if reclassified:
             eligible_statuses = ["approved", "exception_approved", "verified_not_required"]
@@ -1959,12 +2088,8 @@ def update_product(user, product_id):
                 StockBatch.compliance_status.in_(eligible_statuses),
             )
             if require_unverified:
-                batch_query = batch_query.where(
-                    StockBatch.verified_by_user_id.is_(None)
-                )
-            existing_batches = db.session.scalars(
-                batch_query.with_for_update()
-            ).all()
+                batch_query = batch_query.where(StockBatch.verified_by_user_id.is_(None))
+            existing_batches = db.session.scalars(batch_query.with_for_update()).all()
             for batch in existing_batches:
                 batch.compliance_status = "pending_verification"
         if "low_stock_threshold" in data:
@@ -1987,19 +2112,26 @@ def update_product(user, product_id):
             item.is_active = data["is_active"]
         db.session.flush()
         after = {
-            "sku": item.sku, "name": item.name, "description": item.description,
-            "unit_price": str(item.unit_price), "cost_price": str(item.cost_price),
+            "sku": item.sku,
+            "name": item.name,
+            "description": item.description,
+            "unit_price": str(item.unit_price),
+            "cost_price": str(item.cost_price),
             "minimum_selling_price": str(item.minimum_selling_price),
             "track_inventory": item.track_inventory,
             "compliance_required": item.compliance_required,
             "category_key": item.category_key,
             "market_country": item.market_country,
             "low_stock_threshold": str(item.low_stock_threshold),
-            "currency": item.currency, "is_active": item.is_active,
+            "currency": item.currency,
+            "is_active": item.is_active,
         }
         if before != after:
             record_audit_event(
-                db.session, user.id, "product_updated", _company_id(),
+                db.session,
+                user.id,
+                "product_updated",
+                _company_id(),
                 {"product_id": str(item.id), "old": before, "new": after},
             )
         result = _product_json(item, include_cost=True)
@@ -2022,8 +2154,7 @@ def list_sales(_user):
         select(Sale, Customer.name)
         .join(
             Customer,
-            (Customer.id == Sale.customer_id)
-            & (Customer.company_id == Sale.company_id),
+            (Customer.id == Sale.customer_id) & (Customer.company_id == Sale.company_id),
         )
         .where(Sale.company_id == company_id)
     )
@@ -2049,10 +2180,13 @@ def create_sale(user):
             customer_id = UUID(str(data.get("customer_id", "")))
         except (ValueError, TypeError):
             raise ValueError("Invalid customer identifier.") from None
-        customer = db.session.scalar(select(Customer).where(
-            Customer.id == customer_id, Customer.company_id == company_id,
-            Customer.is_active.is_(True),
-        ))
+        customer = db.session.scalar(
+            select(Customer).where(
+                Customer.id == customer_id,
+                Customer.company_id == company_id,
+                Customer.is_active.is_(True),
+            )
+        )
         if customer is None:
             raise ValueError("Choose an active customer in this company.")
 
@@ -2079,17 +2213,22 @@ def create_sale(user):
                 product_id = UUID(str(raw.get("product_id", "")))
             except (ValueError, TypeError):
                 raise ValueError("Choose a valid product.") from None
-            product = db.session.scalar(select(Product).where(
-                Product.id == product_id, Product.company_id == company_id,
-                Product.is_active.is_(True),
-            ))
+            product = db.session.scalar(
+                select(Product).where(
+                    Product.id == product_id,
+                    Product.company_id == company_id,
+                    Product.is_active.is_(True),
+                )
+            )
             if product is None:
                 raise ValueError("A selected product is unavailable in this company.")
             if product.currency != currency:
                 raise ValueError("All products in a sale must use the sale currency.")
             quantity = _decimal(
-                raw.get("quantity"), "quantity",
-                minimum=Decimal("0.001"), places=MILLI,
+                raw.get("quantity"),
+                "quantity",
+                minimum=Decimal("0.001"),
+                places=MILLI,
             )
             unit_price = product.unit_price
             gross = (quantity * unit_price).quantize(CENT, rounding=ROUND_HALF_UP)
@@ -2108,52 +2247,72 @@ def create_sale(user):
         total = subtotal - line_discounts - order_discount + tax
         discount_percent = _discount_percent(line_discounts + order_discount, subtotal)
         approval_reason = _text(data, "approval_reason", 1000)
-        price_floor_override_reason = _text(
-            data, "price_floor_override_reason", 1000
-        )
+        price_floor_override_reason = _text(data, "price_floor_override_reason", 1000)
         if total < 0:
             raise ValueError("The sale total cannot be negative.")
 
         sale = Sale(
-            id=uuid4(), company_id=company_id,
+            id=uuid4(),
+            company_id=company_id,
             sale_number=f"SD-{date.today():%Y%m%d}-{uuid4().hex[:8].upper()}",
-            customer_id=customer.id, salesperson_user_id=user.id,
-            created_by_user_id=user.id, status="draft", sale_date=sale_date,
-            currency=currency, subtotal=subtotal,
+            customer_id=customer.id,
+            salesperson_user_id=user.id,
+            created_by_user_id=user.id,
+            status="draft",
+            sale_date=sale_date,
+            currency=currency,
+            subtotal=subtotal,
             discount_amount=line_discounts + order_discount,
-            tax_amount=tax, total_amount=total,
+            tax_amount=tax,
+            total_amount=total,
             notes=_text(data, "notes", 2000),
         )
         db.session.add(sale)
         db.session.flush()
-        _check_price_floor(
-            prepared, order_discount, user, price_floor_override_reason, sale.id
-        )
+        _check_price_floor(prepared, order_discount, user, price_floor_override_reason, sale.id)
         approval_request = _create_discount_approval_if_needed(
             sale, user, discount_percent, approval_reason
         )
         _record_discount_application(
-            sale, user, prepared, order_discount, discount_percent,
-            approval_request, Decimal("0.00"),
+            sale,
+            user,
+            prepared,
+            order_discount,
+            discount_percent,
+            approval_request,
+            Decimal("0.00"),
         )
         for product, quantity, unit_price, discount, line_total in prepared:
-            db.session.add(SaleItem(
-                company_id=company_id, sale_id=sale.id, product_id=product.id,
-                product_name=product.name, sku_snapshot=product.sku,
-                quantity=quantity, unit_price=unit_price,
-                discount_amount=discount, line_total=line_total,
-            ))
+            db.session.add(
+                SaleItem(
+                    company_id=company_id,
+                    sale_id=sale.id,
+                    product_id=product.id,
+                    product_name=product.name,
+                    sku_snapshot=product.sku,
+                    quantity=quantity,
+                    unit_price=unit_price,
+                    discount_amount=discount,
+                    line_total=line_total,
+                )
+            )
         db.session.flush()
         result = _sale_json(
-            sale, customer.name,
-            [{"product_name": p.name, "sku": p.sku, "quantity": str(q),
-              "unit_price": str(price), "discount_amount": str(discount),
-              "line_total": str(line_total)}
-             for p, q, price, discount, line_total in prepared],
+            sale,
+            customer.name,
+            [
+                {
+                    "product_name": p.name,
+                    "sku": p.sku,
+                    "quantity": str(q),
+                    "unit_price": str(price),
+                    "discount_amount": str(discount),
+                    "line_total": str(line_total),
+                }
+                for p, q, price, discount, line_total in prepared
+            ],
         )
-        result["approval_status"] = (
-            approval_request.status if approval_request else None
-        )
+        result["approval_status"] = approval_request.status if approval_request else None
         db.session.commit()
     except PriceFloorError as error:
         db.session.rollback()
@@ -2168,15 +2327,12 @@ def create_sale(user):
     return jsonify({"item": result}), 201
 
 
-
-
 def _sale_line_items(sale_id, company_id):
     rows = db.session.execute(
         select(SaleItem, Product.name, Product.sku)
         .join(
             Product,
-            (Product.id == SaleItem.product_id)
-            & (Product.company_id == SaleItem.company_id),
+            (Product.id == SaleItem.product_id) & (Product.company_id == SaleItem.company_id),
         )
         .where(
             SaleItem.sale_id == sale_id,
@@ -2213,8 +2369,7 @@ def _report_sales_query(company_id):
         select(Sale, Customer.name)
         .join(
             Customer,
-            (Customer.id == Sale.customer_id)
-            & (Customer.company_id == Sale.company_id),
+            (Customer.id == Sale.customer_id) & (Customer.company_id == Sale.company_id),
         )
         .where(Sale.company_id == company_id)
     )
@@ -2259,21 +2414,26 @@ def sales_report(_user):
     items = []
     totals = {}
     for sale, customer_name in rows:
-        items.append(_sale_json(
-            sale, customer_name,
-            _sale_line_items(sale.id, company_id),
-        ))
+        items.append(
+            _sale_json(
+                sale,
+                customer_name,
+                _sale_line_items(sale.id, company_id),
+            )
+        )
         if sale.status == "completed":
             totals[sale.currency] = totals.get(sale.currency, Decimal("0.00")) + sale.total_amount
-    return jsonify({
-        "items": items,
-        "count": len(items),
-        "limited": len(items) == 500,
-        "completed_totals_by_currency": [
-            {"currency": currency, "amount": str(amount)}
-            for currency, amount in sorted(totals.items())
-        ],
-    })
+    return jsonify(
+        {
+            "items": items,
+            "count": len(items),
+            "limited": len(items) == 500,
+            "completed_totals_by_currency": [
+                {"currency": currency, "amount": str(amount)}
+                for currency, amount in sorted(totals.items())
+            ],
+        }
+    )
 
 
 def _csv_safe(value):
@@ -2299,9 +2459,7 @@ def weekly_discount_report(_user):
         if week_start.weekday() != 0:
             raise ValueError
     except (TypeError, ValueError):
-        return jsonify({
-            "error": "Choose a valid Monday as the start of the reporting week."
-        }), 400
+        return jsonify({"error": "Choose a valid Monday as the start of the reporting week."}), 400
     week_end = week_start + timedelta(days=6)
     company_id = _company_id()
     rows = db.session.execute(
@@ -2322,41 +2480,48 @@ def weekly_discount_report(_user):
             Sale.sale_date >= week_start,
             Sale.sale_date <= week_end,
         )
-        .group_by(
-            Sale.salesperson_user_id, User.display_name, User.email, Sale.currency
-        )
+        .group_by(Sale.salesperson_user_id, User.display_name, User.email, Sale.currency)
         .order_by(User.email, Sale.currency)
     ).all()
     salespeople = {}
     for seller_id, display_name, email, currency, count, subtotal, discount, revenue in rows:
-        seller = salespeople.setdefault(str(seller_id), {
-            "user_id": str(seller_id),
-            "name": display_name or email,
-            "email": email,
-            "by_currency": [],
-        })
-        discount_rate = (
-            (Decimal(str(discount)) * Decimal("100") / Decimal(str(subtotal)))
-            .quantize(CENT, rounding=ROUND_HALF_UP)
-            if Decimal(str(subtotal)) > 0 else Decimal("0.00")
+        seller = salespeople.setdefault(
+            str(seller_id),
+            {
+                "user_id": str(seller_id),
+                "name": display_name or email,
+                "email": email,
+                "by_currency": [],
+            },
         )
-        seller["by_currency"].append({
-            "currency": currency,
-            "completed_sales": count,
-            "subtotal": str(subtotal),
-            "discount_total": str(discount),
-            "discount_rate_percent": str(discount_rate),
-            "net_sales_after_discount": str(revenue),
-        })
-    return jsonify({
-        "week_start": week_start.isoformat(),
-        "week_end": week_end.isoformat(),
-        "salespeople": list(salespeople.values()),
-        "note": (
-            "Conversion rate is not included because this workspace does not yet "
-            "track leads or opportunities."
-        ),
-    })
+        discount_rate = (
+            (Decimal(str(discount)) * Decimal("100") / Decimal(str(subtotal))).quantize(
+                CENT, rounding=ROUND_HALF_UP
+            )
+            if Decimal(str(subtotal)) > 0
+            else Decimal("0.00")
+        )
+        seller["by_currency"].append(
+            {
+                "currency": currency,
+                "completed_sales": count,
+                "subtotal": str(subtotal),
+                "discount_total": str(discount),
+                "discount_rate_percent": str(discount_rate),
+                "net_sales_after_discount": str(revenue),
+            }
+        )
+    return jsonify(
+        {
+            "week_start": week_start.isoformat(),
+            "week_end": week_end.isoformat(),
+            "salespeople": list(salespeople.values()),
+            "note": (
+                "Conversion rate is not included because this workspace does not yet "
+                "track leads or opportunities."
+            ),
+        }
+    )
 
 
 @sales_bp.get("/reports/sales.csv")
@@ -2373,17 +2538,35 @@ def export_sales_report(_user):
     ).all()
     output = io.StringIO(newline="")
     writer = csv.writer(output)
-    writer.writerow([
-        "Sale number", "Sale date", "Customer", "Status", "Currency",
-        "Subtotal", "Discount", "Tax", "Total", "Notes",
-    ])
+    writer.writerow(
+        [
+            "Sale number",
+            "Sale date",
+            "Customer",
+            "Status",
+            "Currency",
+            "Subtotal",
+            "Discount",
+            "Tax",
+            "Total",
+            "Notes",
+        ]
+    )
     for sale, customer_name in rows:
-        writer.writerow([
-            _csv_safe(sale.sale_number), sale.sale_date.isoformat(),
-            _csv_safe(customer_name), sale.status, sale.currency,
-            str(sale.subtotal), str(sale.discount_amount), str(sale.tax_amount),
-            str(sale.total_amount), _csv_safe(sale.notes),
-        ])
+        writer.writerow(
+            [
+                _csv_safe(sale.sale_number),
+                sale.sale_date.isoformat(),
+                _csv_safe(customer_name),
+                sale.status,
+                sale.currency,
+                str(sale.subtotal),
+                str(sale.discount_amount),
+                str(sale.tax_amount),
+                str(sale.total_amount),
+                _csv_safe(sale.notes),
+            ]
+        )
     return Response(
         output.getvalue(),
         mimetype="text/csv; charset=utf-8",
@@ -2400,9 +2583,7 @@ def export_sales_report(_user):
 def update_draft_sale(user, sale_id):
     company_id = _company_id()
     sale = db.session.scalar(
-        select(Sale)
-        .where(Sale.id == sale_id, Sale.company_id == company_id)
-        .with_for_update()
+        select(Sale).where(Sale.id == sale_id, Sale.company_id == company_id).with_for_update()
     )
     if sale is None:
         return jsonify({"error": "Sale not found."}), 404
@@ -2413,11 +2594,13 @@ def update_draft_sale(user, sale_id):
         return jsonify({"error": "Send a JSON object."}), 400
     try:
         customer_id = UUID(str(data.get("customer_id", "")))
-        customer = db.session.scalar(select(Customer).where(
-            Customer.id == customer_id,
-            Customer.company_id == company_id,
-            Customer.is_active.is_(True),
-        ))
+        customer = db.session.scalar(
+            select(Customer).where(
+                Customer.id == customer_id,
+                Customer.company_id == company_id,
+                Customer.is_active.is_(True),
+            )
+        )
         if customer is None:
             raise ValueError("Choose an active customer.")
         currency = _text(data, "currency", 3, required=True, upper=True)
@@ -2433,16 +2616,20 @@ def update_draft_sale(user, sale_id):
             if not isinstance(raw, dict):
                 raise ValueError("Each sale item must be an object.")
             product_id = UUID(str(raw.get("product_id", "")))
-            product = db.session.scalar(select(Product).where(
-                Product.id == product_id,
-                Product.company_id == company_id,
-                Product.is_active.is_(True),
-            ))
+            product = db.session.scalar(
+                select(Product).where(
+                    Product.id == product_id,
+                    Product.company_id == company_id,
+                    Product.is_active.is_(True),
+                )
+            )
             if product is None or product.currency != currency:
                 raise ValueError("Choose an available product in the sale currency.")
             quantity = _decimal(
-                raw.get("quantity"), "quantity",
-                minimum=Decimal("0.001"), places=MILLI,
+                raw.get("quantity"),
+                "quantity",
+                minimum=Decimal("0.001"),
+                places=MILLI,
             )
             gross = (quantity * product.unit_price).quantize(CENT, rounding=ROUND_HALF_UP)
             discount = _decimal(raw.get("discount_amount", "0"), "item discount")
@@ -2472,41 +2659,57 @@ def update_draft_sale(user, sale_id):
         sale.tax_amount = tax
         sale.total_amount = total
         sale.notes = _text(data, "notes", 2000)
-        for old_item in db.session.scalars(select(SaleItem).where(
-            SaleItem.sale_id == sale.id,
-            SaleItem.company_id == company_id,
-        )).all():
+        for old_item in db.session.scalars(
+            select(SaleItem).where(
+                SaleItem.sale_id == sale.id,
+                SaleItem.company_id == company_id,
+            )
+        ).all():
             db.session.delete(old_item)
         db.session.flush()
         approval_request = _create_discount_approval_if_needed(
             sale, user, discount_percent, approval_reason
         )
         _record_discount_application(
-            sale, user, prepared, order_discount, discount_percent,
-            approval_request, previous_discount_amount,
+            sale,
+            user,
+            prepared,
+            order_discount,
+            discount_percent,
+            approval_request,
+            previous_discount_amount,
         )
         for product, quantity, discount, line_total in prepared:
-            db.session.add(SaleItem(
-                company_id=company_id,
-                sale_id=sale.id,
-                product_id=product.id,
-                product_name=product.name,
-                sku_snapshot=product.sku,
-                quantity=quantity,
-                unit_price=product.unit_price,
-                discount_amount=discount,
-                line_total=line_total,
-            ))
+            db.session.add(
+                SaleItem(
+                    company_id=company_id,
+                    sale_id=sale.id,
+                    product_id=product.id,
+                    product_name=product.name,
+                    sku_snapshot=product.sku,
+                    quantity=quantity,
+                    unit_price=product.unit_price,
+                    discount_amount=discount,
+                    line_total=line_total,
+                )
+            )
         db.session.flush()
-        result = _sale_json(sale, customer.name, [
-            {"product_name": p.name, "sku": p.sku, "quantity": str(q),
-             "unit_price": str(p.unit_price), "discount_amount": str(discount),
-             "line_total": str(line_total)}
-            for p, q, discount, line_total in prepared
-        ])
-        result["approval_status"] = (
-            approval_request.status if approval_request else None
+        result = _sale_json(
+            sale,
+            customer.name,
+            [
+                {
+                    "product_name": p.name,
+                    "sku": p.sku,
+                    "quantity": str(q),
+                    "unit_price": str(p.unit_price),
+                    "discount_amount": str(discount),
+                    "line_total": str(line_total),
+                }
+                for p, q, discount, line_total in prepared
+            ],
         )
+        result["approval_status"] = approval_request.status if approval_request else None
         db.session.commit()
     except PriceFloorError as error:
         db.session.rollback()
@@ -2540,15 +2743,22 @@ def list_discount_approvals(_user):
         .order_by(DiscountApprovalRequest.created_at.asc())
         .limit(100)
     ).all()
-    return jsonify({"items": [{
-        "id": str(item.id),
-        "sale_id": str(item.sale_id),
-        "sale_number": sale_number,
-        "requested_by": display_name or email,
-        "requested_discount_percent": str(item.requested_discount_percent),
-        "reason": item.reason,
-        "created_at": item.created_at.isoformat(),
-    } for item, sale_number, display_name, email in rows]})
+    return jsonify(
+        {
+            "items": [
+                {
+                    "id": str(item.id),
+                    "sale_id": str(item.sale_id),
+                    "sale_number": sale_number,
+                    "requested_by": display_name or email,
+                    "requested_discount_percent": str(item.requested_discount_percent),
+                    "reason": item.reason,
+                    "created_at": item.created_at.isoformat(),
+                }
+                for item, sale_number, display_name, email in rows
+            ]
+        }
+    )
 
 
 @sales_bp.post("/discount-approvals/<uuid:approval_id>/decision")
@@ -2594,7 +2804,10 @@ def decide_discount_approval(user, approval_id):
     approval.decision_reason = decision_reason
     approval.decided_at = func.now()
     record_audit_event(
-        db.session, user.id, "discount_approval_decided", company_id,
+        db.session,
+        user.id,
+        "discount_approval_decided",
+        company_id,
         {
             "approval_id": str(approval.id),
             "sale_id": str(sale.id),
@@ -2608,19 +2821,20 @@ def decide_discount_approval(user, approval_id):
         approval.requested_by_user_id,
         "discount_approval_decided",
         "Discount request " + approval.status,
-        (
-            f"Your discount request for sale {sale.sale_number} was "
-            f"{approval.status} by an Admin."
-        ),
+        (f"Your discount request for sale {sale.sale_number} was {approval.status} by an Admin."),
         sale.id,
     )
     db.session.commit()
-    return jsonify({"item": {
-        "id": str(approval.id),
-        "status": approval.status,
-        "approver_user_id": str(approval.approver_user_id),
-        "decided_at": approval.decided_at.isoformat(),
-    }})
+    return jsonify(
+        {
+            "item": {
+                "id": str(approval.id),
+                "status": approval.status,
+                "approver_user_id": str(approval.approver_user_id),
+                "decided_at": approval.decided_at.isoformat(),
+            }
+        }
+    )
 
 
 def _notification_json(item):
@@ -2650,17 +2864,24 @@ def list_notifications(user):
         .order_by(AppNotification.created_at.desc(), AppNotification.id.desc())
         .limit(50)
     ).all()
-    unread_count = db.session.scalar(
-        select(func.count()).select_from(AppNotification).where(
-            AppNotification.company_id == company_id,
-            AppNotification.recipient_user_id == user.id,
-            AppNotification.read_at.is_(None),
+    unread_count = (
+        db.session.scalar(
+            select(func.count())
+            .select_from(AppNotification)
+            .where(
+                AppNotification.company_id == company_id,
+                AppNotification.recipient_user_id == user.id,
+                AppNotification.read_at.is_(None),
+            )
         )
-    ) or 0
-    return jsonify({
-        "items": [_notification_json(item) for item in rows],
-        "unread_count": unread_count,
-    })
+        or 0
+    )
+    return jsonify(
+        {
+            "items": [_notification_json(item) for item in rows],
+            "unread_count": unread_count,
+        }
+    )
 
 
 @sales_bp.post("/notifications/<uuid:notification_id>/read")
@@ -2691,9 +2912,7 @@ def mark_notification_read(user, notification_id):
 @company_permission_required("create_sales")
 def complete_sale(user, sale_id):
     item = db.session.scalar(
-        select(Sale)
-        .where(Sale.id == sale_id, Sale.company_id == _company_id())
-        .with_for_update()
+        select(Sale).where(Sale.id == sale_id, Sale.company_id == _company_id()).with_for_update()
     )
     if item is None:
         return jsonify({"error": "Sale not found."}), 404
@@ -2710,16 +2929,18 @@ def complete_sale(user, sale_id):
     if limit is not None and discount_percent > limit:
         approval = _latest_discount_approval(item.id, item.company_id)
         if approval is None or approval.requested_discount_percent != discount_percent:
-            return jsonify({
-                "error": "A current discount approval is required before completion."
-            }), 409
+            return jsonify(
+                {"error": "A current discount approval is required before completion."}
+            ), 409
         if approval.status == "pending":
             return jsonify({"error": "This sale is waiting for Admin approval."}), 409
         if approval.status != "approved":
-            return jsonify({
-                "error": "The discount request was not approved. "
-                "Update the sale or request approval again."
-            }), 409
+            return jsonify(
+                {
+                    "error": "The discount request was not approved. "
+                    "Update the sale or request approval again."
+                }
+            ), 409
     sale_lines = db.session.scalars(
         select(SaleItem).where(
             SaleItem.sale_id == item.id,
@@ -2727,32 +2948,44 @@ def complete_sale(user, sale_id):
         )
     ).all()
     product_ids = {line.product_id for line in sale_lines}
-    current_products = db.session.scalars(
-        select(Product).where(
-            Product.company_id == item.company_id,
-            Product.id.in_(product_ids),
-        ).order_by(Product.id).with_for_update()
-    ).all() if product_ids else []
+    current_products = (
+        db.session.scalars(
+            select(Product)
+            .where(
+                Product.company_id == item.company_id,
+                Product.id.in_(product_ids),
+            )
+            .order_by(Product.id)
+            .with_for_update()
+        ).all()
+        if product_ids
+        else []
+    )
     products_by_id = {product.id: product for product in current_products}
     if len(products_by_id) != len(product_ids):
-        return jsonify({
-            "error": "A product on this sale is no longer available for price validation."
-        }), 409
+        return jsonify(
+            {"error": "A product on this sale is no longer available for price validation."}
+        ), 409
     if any(not product.is_active for product in current_products):
         return jsonify({"error": "Discontinued products cannot be sold."}), 409
-    line_discount_total = sum(
-        (line.discount_amount for line in sale_lines), Decimal("0.00")
-    )
+    line_discount_total = sum((line.discount_amount for line in sale_lines), Decimal("0.00"))
     order_discount = item.discount_amount - line_discount_total
     try:
         request_data = request.get_json(silent=True) or {}
-        override_reason = _text(
-            request_data, "price_floor_override_reason", 1000
-        ) if isinstance(request_data, dict) else ""
+        override_reason = (
+            _text(request_data, "price_floor_override_reason", 1000)
+            if isinstance(request_data, dict)
+            else ""
+        )
         _check_price_floor(
             [
-                (products_by_id[line.product_id], line.quantity,
-                 line.unit_price, line.discount_amount, line.line_total)
+                (
+                    products_by_id[line.product_id],
+                    line.quantity,
+                    line.unit_price,
+                    line.discount_amount,
+                    line.line_total,
+                )
                 for line in sale_lines
             ],
             max(order_discount, Decimal("0.00")),
@@ -2767,23 +3000,23 @@ def complete_sale(user, sale_id):
         product = products_by_id[line.product_id]
         if product.track_inventory:
             tracked_quantities[line.product_id] = (
-                tracked_quantities.get(line.product_id, Decimal("0.000"))
-                + line.quantity
+                tracked_quantities.get(line.product_id, Decimal("0.000")) + line.quantity
             )
     for tracked_product_id, required_quantity in tracked_quantities.items():
-        _on_hand, _reserved, available = _stock_balance(
-            item.company_id, tracked_product_id
-        )
+        _on_hand, _reserved, available = _stock_balance(item.company_id, tracked_product_id)
         if required_quantity > available:
             balances = _batch_balances(item.company_id, tracked_product_id)
             if any(row["compliance_blocked"] and row["available"] > 0 for row in balances):
-                return jsonify({
-                    "error": "Stock is quarantined pending product compliance verification."
-                }), 409
-            return jsonify({
-                "error": "Insufficient available stock in non-expired batches for "
-                + products_by_id[tracked_product_id].sku + "."
-            }), 409
+                return jsonify(
+                    {"error": "Stock is quarantined pending product compliance verification."}
+                ), 409
+            return jsonify(
+                {
+                    "error": "Insufficient available stock in non-expired batches for "
+                    + products_by_id[tracked_product_id].sku
+                    + "."
+                }
+            ), 409
     try:
         for tracked_product_id, sold_quantity in tracked_quantities.items():
             _allocate_fifo_movements(
@@ -2798,9 +3031,7 @@ def complete_sale(user, sale_id):
             )
     except ValueError:
         db.session.rollback()
-        return jsonify({
-            "error": "Insufficient available stock in non-expired batches."
-        }), 409
+        return jsonify({"error": "Insufficient available stock in non-expired batches."}), 409
     item.status = "completed"
     db.session.flush()
     result = _sale_json(item)
@@ -2812,9 +3043,9 @@ def complete_sale(user, sale_id):
 @login_required
 @company_permission_required("delete_sales")
 def void_sale(user, sale_id):
-    item = db.session.scalar(select(Sale).where(
-        Sale.id == sale_id, Sale.company_id == _company_id()
-    ).with_for_update())
+    item = db.session.scalar(
+        select(Sale).where(Sale.id == sale_id, Sale.company_id == _company_id()).with_for_update()
+    )
     if item is None:
         return jsonify({"error": "Sale not found."}), 404
     if item.status == "void":
@@ -2827,35 +3058,49 @@ def void_sale(user, sale_id):
             )
         ).all()
         product_ids = {line.product_id for line in lines}
-        tracked_products = db.session.scalars(
-            select(Product).where(
-                Product.company_id == item.company_id,
-                Product.id.in_(product_ids),
-            ).order_by(Product.id).with_for_update()
-        ).all() if product_ids else []
-        tracked_ids = {
-            product.id for product in tracked_products if product.track_inventory
-        }
-        sold_movements = db.session.scalars(
-            select(StockMovement).where(
-                StockMovement.company_id == item.company_id,
-                StockMovement.reference == item.sale_number,
-                StockMovement.movement_type == "sold",
-                StockMovement.product_id.in_(tracked_ids),
-            ).order_by(StockMovement.created_at, StockMovement.id)
-        ).all() if tracked_ids else []
+        tracked_products = (
+            db.session.scalars(
+                select(Product)
+                .where(
+                    Product.company_id == item.company_id,
+                    Product.id.in_(product_ids),
+                )
+                .order_by(Product.id)
+                .with_for_update()
+            ).all()
+            if product_ids
+            else []
+        )
+        tracked_ids = {product.id for product in tracked_products if product.track_inventory}
+        sold_movements = (
+            db.session.scalars(
+                select(StockMovement)
+                .where(
+                    StockMovement.company_id == item.company_id,
+                    StockMovement.reference == item.sale_number,
+                    StockMovement.movement_type == "sold",
+                    StockMovement.product_id.in_(tracked_ids),
+                )
+                .order_by(StockMovement.created_at, StockMovement.id)
+            ).all()
+            if tracked_ids
+            else []
+        )
         for sold in sold_movements:
-            db.session.add(StockMovement(
-                company_id=item.company_id,
-                product_id=sold.product_id,
-                batch_id=sold.batch_id,
-                actor_user_id=user.id,
-                movement_type="returned",
-                quantity=sold.quantity,
-                reason="Stock returned to original batch because sale "
-                + item.sale_number + " was voided",
-                reference=item.sale_number,
-            ))
+            db.session.add(
+                StockMovement(
+                    company_id=item.company_id,
+                    product_id=sold.product_id,
+                    batch_id=sold.batch_id,
+                    actor_user_id=user.id,
+                    movement_type="returned",
+                    quantity=sold.quantity,
+                    reason="Stock returned to original batch because sale "
+                    + item.sale_number
+                    + " was voided",
+                    reference=item.sale_number,
+                )
+            )
     item.status = "void"
     db.session.flush()
     result = _sale_json(item)
@@ -2901,15 +3146,21 @@ def dashboard_analytics(_user):
         totals.setdefault(currency, {"currency": currency, "amount": Decimal("0.00"), "sales": 0})
         totals[currency]["amount"] += Decimal(item["amount"])
         totals[currency]["sales"] += item["sales"]
-    return jsonify({
-        "from": date_from.isoformat(),
-        "to": date_to.isoformat(),
-        "daily_revenue": daily_revenue,
-        "totals_by_currency": [
-            {"currency": item["currency"], "amount": str(item["amount"]), "sales": item["sales"]}
-            for item in sorted(totals.values(), key=lambda value: value["currency"])
-        ],
-    })
+    return jsonify(
+        {
+            "from": date_from.isoformat(),
+            "to": date_to.isoformat(),
+            "daily_revenue": daily_revenue,
+            "totals_by_currency": [
+                {
+                    "currency": item["currency"],
+                    "amount": str(item["amount"]),
+                    "sales": item["sales"],
+                }
+                for item in sorted(totals.values(), key=lambda value: value["currency"])
+            ],
+        }
+    )
 
 
 @sales_bp.get("/dashboard/salespeople")
@@ -2927,39 +3178,62 @@ def dashboard_salespeople(_user):
         if date_from > date_to or (date_to - date_from).days > 366:
             raise ValueError
     except (TypeError, ValueError):
-        return jsonify({
-            "error": "Invalid dashboard date range. Choose a range of up to 367 days."
-        }), 400
+        return jsonify(
+            {"error": "Invalid dashboard date range. Choose a range of up to 367 days."}
+        ), 400
     company_id = _company_id()
     members = db.session.execute(
         select(User.id, User.display_name, User.email)
         .join(CompanyMembership, CompanyMembership.user_id == User.id)
-        .where(CompanyMembership.company_id == company_id,
-               CompanyMembership.role == "salesperson",
-               CompanyMembership.status == "active")
+        .where(
+            CompanyMembership.company_id == company_id,
+            CompanyMembership.role == "salesperson",
+            CompanyMembership.status == "active",
+        )
         .order_by(User.email)
     ).all()
     rows = db.session.execute(
-        select(Sale.salesperson_user_id, Sale.currency, func.sum(Sale.total_amount),
-               func.count(Sale.id), func.avg(Sale.total_amount))
-        .where(Sale.company_id == company_id, Sale.status == "completed",
-               Sale.sale_date >= date_from, Sale.sale_date <= date_to)
+        select(
+            Sale.salesperson_user_id,
+            Sale.currency,
+            func.sum(Sale.total_amount),
+            func.count(Sale.id),
+            func.avg(Sale.total_amount),
+        )
+        .where(
+            Sale.company_id == company_id,
+            Sale.status == "completed",
+            Sale.sale_date >= date_from,
+            Sale.sale_date <= date_to,
+        )
         .group_by(Sale.salesperson_user_id, Sale.currency)
     ).all()
     by_seller = {}
     for seller_id, currency, revenue, count, average in rows:
-        by_seller.setdefault(seller_id, []).append({
-            "currency": currency, "revenue": str(revenue),
-            "completed_sales": count,
-            "average_sale": str(Decimal(str(average)).quantize(Decimal("0.01")) ),
-        })
-    return jsonify({
-        "from": date_from.isoformat(), "to": date_to.isoformat(),
-        "salespeople": [{
-            "user_id": str(member.id), "name": member.display_name or member.email,
-            "by_currency": sorted(by_seller.get(member.id, []), key=lambda item: item["currency"]),
-        } for member in members],
-    })
+        by_seller.setdefault(seller_id, []).append(
+            {
+                "currency": currency,
+                "revenue": str(revenue),
+                "completed_sales": count,
+                "average_sale": str(Decimal(str(average)).quantize(Decimal("0.01"))),
+            }
+        )
+    return jsonify(
+        {
+            "from": date_from.isoformat(),
+            "to": date_to.isoformat(),
+            "salespeople": [
+                {
+                    "user_id": str(member.id),
+                    "name": member.display_name or member.email,
+                    "by_currency": sorted(
+                        by_seller.get(member.id, []), key=lambda item: item["currency"]
+                    ),
+                }
+                for member in members
+            ],
+        }
+    )
 
 
 @sales_bp.get("/dashboard/summary")
@@ -2967,26 +3241,43 @@ def dashboard_salespeople(_user):
 @company_permission_required("view_dashboard")
 def dashboard_summary(_user):
     company_id = _company_id()
-    customer_count = db.session.scalar(select(func.count()).select_from(Customer).where(
-        Customer.company_id == company_id, Customer.is_active.is_(True)
-    )) or 0
-    product_count = db.session.scalar(select(func.count()).select_from(Product).where(
-        Product.company_id == company_id, Product.is_active.is_(True)
-    )) or 0
-    sales_count = db.session.scalar(select(func.count()).select_from(Sale).where(
-        Sale.company_id == company_id, Sale.status == "completed"
-    )) or 0
+    customer_count = (
+        db.session.scalar(
+            select(func.count())
+            .select_from(Customer)
+            .where(Customer.company_id == company_id, Customer.is_active.is_(True))
+        )
+        or 0
+    )
+    product_count = (
+        db.session.scalar(
+            select(func.count())
+            .select_from(Product)
+            .where(Product.company_id == company_id, Product.is_active.is_(True))
+        )
+        or 0
+    )
+    sales_count = (
+        db.session.scalar(
+            select(func.count())
+            .select_from(Sale)
+            .where(Sale.company_id == company_id, Sale.status == "completed")
+        )
+        or 0
+    )
     revenue_rows = db.session.execute(
         select(Sale.currency, func.sum(Sale.total_amount))
         .where(Sale.company_id == company_id, Sale.status == "completed")
         .group_by(Sale.currency)
         .order_by(Sale.currency)
     ).all()
-    return jsonify({
-        "customers": customer_count, "products": product_count,
-        "completed_sales": sales_count,
-        "revenue_by_currency": [
-            {"currency": currency, "amount": str(amount)}
-            for currency, amount in revenue_rows
-        ],
-    })
+    return jsonify(
+        {
+            "customers": customer_count,
+            "products": product_count,
+            "completed_sales": sales_count,
+            "revenue_by_currency": [
+                {"currency": currency, "amount": str(amount)} for currency, amount in revenue_rows
+            ],
+        }
+    )
