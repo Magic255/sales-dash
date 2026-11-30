@@ -3,6 +3,7 @@
 Revision ID: 0025_daily_expiry_digests
 Revises: 0024_expiry_warning_days
 """
+# ruff: noqa: I001
 from alembic import op
 import sqlalchemy as sa
 
