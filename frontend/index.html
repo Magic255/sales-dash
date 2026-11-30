@@ -426,6 +426,28 @@
             <p id="supplier-payment-message" class="form-message" role="status" aria-live="polite">No payment recorded yet.</p>
             <div class="table-wrap"><table class="data-table"><thead><tr><th>Date</th><th>Reference</th><th>Amount</th><th>Method</th><th>Allocations</th></tr></thead><tbody id="supplier-payment-rows"><tr><td colspan="5">Choose a supplier to view payments.</td></tr></tbody></table></div>
           </section>
+          <section class="dashboard-analytics" aria-labelledby="supplier-payout-heading">
+            <div class="workspace-title"><div><h4 id="supplier-payout-heading">Supplier beneficiaries and payout approvals</h4><p class="panel-copy">Use masked destination references only. Beneficiaries need independent verification. Payout approvals run in offline simulation and never send funds.</p></div><button id="supplier-payouts-refresh" type="button" class="secondary-button">Refresh payout records</button></div>
+            <form id="supplier-beneficiary-form" class="record-form">
+              <label for="supplier-beneficiary-channel">Payout channel</label><select id="supplier-beneficiary-channel" required><option value="bank_transfer">Bank transfer</option><option value="mobile_money">Mobile money</option></select>
+              <label for="supplier-beneficiary-provider">Bank / mobile-money provider</label><input id="supplier-beneficiary-provider" maxlength="80" required>
+              <label for="supplier-beneficiary-name">Beneficiary display name</label><input id="supplier-beneficiary-name" maxlength="160" required>
+              <label for="supplier-beneficiary-destination">Masked destination reference</label><input id="supplier-beneficiary-destination" maxlength="160" placeholder="e.g. Account ending 1234" required>
+              <label for="supplier-beneficiary-currency">Currency</label><input id="supplier-beneficiary-currency" maxlength="3" minlength="3" value="TZS" required>
+              <button class="primary-button" type="submit">Add beneficiary for verification</button>
+            </form>
+            <p id="supplier-beneficiary-message" class="form-message" role="status" aria-live="polite">Choose an approved supplier above to manage beneficiaries.</p>
+            <div class="table-wrap"><table class="data-table"><thead><tr><th>Beneficiary</th><th>Channel / provider</th><th>Destination</th><th>Currency</th><th>Status</th><th>Action</th></tr></thead><tbody id="supplier-beneficiary-rows"><tr><td colspan="6">Choose a supplier to view beneficiaries.</td></tr></tbody></table></div>
+            <form id="supplier-payout-form" class="record-form">
+              <label for="supplier-payout-beneficiary">Verified beneficiary</label><select id="supplier-payout-beneficiary" required><option value="">Load a verified beneficiary first</option></select>
+              <label for="supplier-payout-purpose">Purpose / invoice reference</label><input id="supplier-payout-purpose" maxlength="160" required>
+              <label for="supplier-payout-amount">Payout total from allocations</label><input id="supplier-payout-amount" type="number" min="0.01" step="0.01" value="0.00" readonly>
+              <button class="primary-button" type="submit">Prepare payout for independent approval</button>
+            </form>
+            <div class="table-wrap"><table class="data-table"><thead><tr><th>Payable source</th><th>Currency</th><th>Available to reserve</th><th>Payout allocation</th></tr></thead><tbody id="supplier-payout-allocation-rows"><tr><td colspan="4">Choose a supplier and verified beneficiary.</td></tr></tbody></table></div>
+            <p id="supplier-payout-message" class="form-message" role="status" aria-live="polite">Payouts remain pending until another company member approves the simulation.</p>
+            <div class="table-wrap"><table class="data-table"><thead><tr><th>Created</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Transaction reference</th><th>Action</th></tr></thead><tbody id="supplier-payout-rows"><tr><td colspan="6">Choose a supplier to view payout instructions.</td></tr></tbody></table></div>
+          </section>
         </section>
         <section class="module-panel" data-workspace-panel="expenses" hidden>
           <div class="workspace-title"><div><h3>Expenses</h3><p class="panel-copy">Record operating costs with currency, date, category and reference. Entries are preserved; corrections are made by voiding with a reason.</p></div><button id="expenses-refresh" type="button" class="secondary-button">Refresh expenses</button></div>
