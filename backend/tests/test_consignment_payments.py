@@ -221,3 +221,171 @@ def test_supplier_payment_requires_full_allocation_and_rejects_credit_statement(
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_pending_payout_reserves_balance_and_simulation_releases_without_payment():
+    from app.models import (
+        SupplierBeneficiary, SupplierPayoutInstruction, SupplierPayoutAllocation,
+        SupplierPayment,
+    )
+
+    app, client, (company_id, agreement_id, statement_id) = _client()
+    try:
+        with app.app_context():
+            admin = db.session.query(CompanyMembership).filter_by(
+                company_id=company_id, role="admin"
+            ).one()
+            manager = db.session.query(CompanyMembership).filter_by(
+                company_id=company_id, role="manager"
+            ).one()
+            agreement = db.session.get(SupplierConsignmentAgreement, agreement_id)
+            supplier_id = str(agreement.supplier_id)
+            beneficiary = SupplierBeneficiary(
+                company_id=company_id, supplier_id=agreement.supplier_id,
+                channel="bank_transfer", provider_name="Synthetic Bank",
+                beneficiary_name="Payment Supplier", destination_masked="****1234",
+                currency="TZS", status="verified",
+                created_by_user_id=manager.user_id,
+                verified_by_user_id=admin.user_id, verified_at=db.func.now(),
+            )
+            db.session.add(beneficiary)
+            db.session.commit()
+            beneficiary_id = str(beneficiary.id)
+            maker_id, reviewer_id = str(admin.user_id), str(manager.user_id)
+
+        payout = client.post(
+            f"/api/suppliers/{supplier_id}/payouts",
+            json={
+                "beneficiary_id": beneficiary_id, "amount": "60.00",
+                "currency": "TZS", "purpose_reference": "STATEMENT-RESERVATION",
+                "idempotency_key": "PAYOUT-RESERVE-001",
+                "allocations": [{"statement_id": statement_id, "amount": "60.00"}],
+            },
+        )
+        assert payout.status_code == 201, payout.json
+        payout_id = payout.json["item"]["id"]
+        assert payout.json["item"]["allocations"][0]["amount"] == "60.00"
+
+        obligations = client.get(f"/api/suppliers/{supplier_id}/obligations")
+        statement = obligations.json["items"]["consignment_statements"][0]
+        assert statement["outstanding"] == "100.00"
+        assert statement["reserved_for_payout"] == "60.00"
+        assert statement["available_to_pay"] == "40.00"
+
+        manual_over = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "MANUAL-RESERVED-OVER",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer", "currency": "TZS",
+                "amount": "40.01",
+                "allocations": [{"statement_id": statement_id, "amount": "40.01"}],
+            },
+        )
+        assert manual_over.status_code == 400
+        assert "outstanding balance" in manual_over.json["error"]
+
+        second_payout = client.post(
+            f"/api/suppliers/{supplier_id}/payouts",
+            json={
+                "beneficiary_id": beneficiary_id, "amount": "40.01",
+                "currency": "TZS", "purpose_reference": "SECOND-STATEMENT-RESERVATION",
+                "idempotency_key": "PAYOUT-RESERVE-002",
+                "allocations": [{"statement_id": statement_id, "amount": "40.01"}],
+            },
+        )
+        assert second_payout.status_code == 400
+        assert "available balance" in second_payout.json["error"]
+
+        reviewer = app.test_client()
+        with reviewer.session_transaction() as sess:
+            sess["user_id"] = reviewer_id
+            sess["company_id"] = company_id
+            sess["auth_version"] = 1
+        simulated = reviewer.post(
+            f"/api/supplier-payouts/{payout_id}/approve-and-simulate"
+        )
+        assert simulated.status_code == 200, simulated.json
+        assert simulated.json["item"]["simulated"] is True
+
+        obligations = client.get(f"/api/suppliers/{supplier_id}/obligations")
+        statement = obligations.json["items"]["consignment_statements"][0]
+        assert statement["outstanding"] == "100.00"
+        assert statement["reserved_for_payout"] == "0"
+        assert statement["available_to_pay"] == "100.00"
+        with app.app_context():
+            assert db.session.query(SupplierPayoutInstruction).one().status == "simulated_success"
+            assert db.session.query(SupplierPayoutAllocation).count() == 1
+            assert db.session.query(SupplierPayment).count() == 0
+
+        actual = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "ACTUAL-AFTER-SIMULATION",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer", "currency": "TZS",
+                "amount": "100.00",
+                "allocations": [{"statement_id": statement_id, "amount": "100.00"}],
+            },
+        )
+        assert actual.status_code == 201, actual.json
+        balance = client.get(f"/api/consignment-settlements/{statement_id}/balance")
+        assert balance.json["outstanding_amount"] == "0.00"
+        assert balance.json["available_to_pay"] == "0.00"
+        with app.app_context():
+            assert db.session.query(SupplierPayment).count() == 1
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_cancelling_pending_payout_releases_reserved_statement_balance():
+    from app.models import SupplierBeneficiary
+
+    app, client, (company_id, agreement_id, statement_id) = _client()
+    try:
+        with app.app_context():
+            admin = db.session.query(CompanyMembership).filter_by(
+                company_id=company_id, role="admin"
+            ).one()
+            manager = db.session.query(CompanyMembership).filter_by(
+                company_id=company_id, role="manager"
+            ).one()
+            agreement = db.session.get(SupplierConsignmentAgreement, agreement_id)
+            supplier_id = str(agreement.supplier_id)
+            beneficiary = SupplierBeneficiary(
+                company_id=company_id, supplier_id=agreement.supplier_id,
+                channel="mobile_money", provider_name="Synthetic Mobile",
+                beneficiary_name="Payment Supplier", destination_masked="***5678",
+                currency="TZS", status="verified",
+                created_by_user_id=manager.user_id,
+                verified_by_user_id=admin.user_id, verified_at=db.func.now(),
+            )
+            db.session.add(beneficiary)
+            db.session.commit()
+            beneficiary_id = str(beneficiary.id)
+
+        payout = client.post(
+            f"/api/suppliers/{supplier_id}/payouts",
+            json={
+                "beneficiary_id": beneficiary_id, "amount": "25.00",
+                "currency": "TZS", "purpose_reference": "CANCEL-RESERVATION",
+                "idempotency_key": "PAYOUT-CANCEL-001",
+                "allocations": [{"statement_id": statement_id, "amount": "25.00"}],
+            },
+        )
+        assert payout.status_code == 201, payout.json
+        cancelled = client.post(
+            f"/api/supplier-payouts/{payout.json['item']['id']}/cancel"
+        )
+        assert cancelled.status_code == 200
+        assert cancelled.json["item"]["status"] == "cancelled"
+        obligations = client.get(f"/api/suppliers/{supplier_id}/obligations")
+        statement = obligations.json["items"]["consignment_statements"][0]
+        assert statement["reserved_for_payout"] == "0"
+        assert statement["available_to_pay"] == "100.00"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
