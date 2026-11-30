@@ -16,6 +16,7 @@ from .models import (
     ConsignmentSupplierPaymentAllocation,
     SupplierPayment,
     SupplierPaymentAllocation,
+    SupplierPayoutAllocation, SupplierPayoutInstruction,
     SupplierConsignmentAgreement,
     Supplier,
 )
@@ -190,9 +191,26 @@ def record_consignment_payment(user, agreement_id):
         if sum((value for _, value in parsed), Decimal("0")) != amount:
             raise ValueError("Payment amount must equal the sum of its statement allocations.")
         balances = _statement_balances(company_id, statement_ids)
+        reserved_rows = db.session.execute(select(
+            SupplierPayoutAllocation.statement_id,
+            func.coalesce(func.sum(SupplierPayoutAllocation.amount), 0),
+        ).join(
+            SupplierPayoutInstruction,
+            (SupplierPayoutInstruction.company_id == SupplierPayoutAllocation.company_id)
+            & (SupplierPayoutInstruction.id == SupplierPayoutAllocation.payout_id),
+        ).where(
+            SupplierPayoutAllocation.company_id == company_id,
+            SupplierPayoutAllocation.statement_id.in_(statement_ids),
+            SupplierPayoutInstruction.status.in_(("pending_approval", "approved")),
+        ).group_by(SupplierPayoutAllocation.statement_id)).all()
+        reserved = {key: Decimal(str(value)) for key, value in reserved_rows}
         for statement_id, allocation_amount in parsed:
             statement = statement_map[statement_id]
-            outstanding = Decimal(statement.total_amount) - balances.get(statement_id, Decimal("0"))
+            outstanding = (
+                Decimal(statement.total_amount)
+                - balances.get(statement_id, Decimal("0"))
+                - reserved.get(statement_id, Decimal("0"))
+            )
             if allocation_amount > outstanding:
                 raise ValueError(
                     f"Allocation exceeds the outstanding balance for statement {statement_id}."
