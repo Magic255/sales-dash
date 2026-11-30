@@ -373,8 +373,8 @@ def supplier_obligations(_user, supplier_id):
             for currency, amounts in totals.items()
         },
         "limitations": [
-            "Matched supplier invoices are shown net of recorded credit notes; invoice payment tracking is not yet integrated.",
-            "Consignment balances subtract manually recorded and allocated supplier payments.",
+            "Matched supplier invoices are shown net of recorded credit notes and recorded supplier payment allocations.",
+            "Consignment balances include both legacy consignment payment allocations and unified supplier payment allocations.",
             "Simulated supplier payouts are not payments and do not reduce either balance.",
             "Negative consignment statements are credit adjustments and are excluded from cash-payable balances.",
         ],
