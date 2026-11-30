@@ -106,3 +106,26 @@ A green CI run and a successful first deploy are not production-readiness sign-o
 - [Render Postgres](https://render.com/docs/databases)
 - [Render Key Value](https://render.com/docs/key-value)
 - [Private Network](https://render.com/docs/private-network)
+
+
+## Daily stock-expiry digest Cron Job
+
+The Blueprint also defines a dedicated Cron Job scheduled for 05:00 UTC
+(08:00 Africa/Dar_es_Salaam). It uses only
+`EXPIRY_WORKER_DATABASE_URL`, a separate PostgreSQL login with the narrow
+`sales_dash_expiry_worker` role. It must not use the web runtime URL or the
+database-owner URL.
+
+After applying migrations through 0025, run the
+`provision-expiry-worker` Flask CLI command from a trusted operator
+environment with `ADMIN_DATABASE_URL` set. Set the resulting dedicated
+connection URL in the protected Cron Job environment variable
+`EXPIRY_WORKER_DATABASE_URL`. The Cron Job Blueprint entry is not active
+until the Blueprint is explicitly applied. The worker refuses to start unless
+the database confirms that the connected role is
+`sales_dash_expiry_worker`, is not a superuser, and does not have
+`BYPASSRLS`.
+
+The worker reads only company dispatch identifiers, expiry settings, inventory
+product/batch/movement fields, and active Admin/Manager membership identifiers.
+It cannot modify inventory or read sales, customer, user, or notification data.
