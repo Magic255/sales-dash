@@ -117,7 +117,7 @@ The Blueprint also defines a dedicated Cron Job scheduled for 05:00 UTC
 database-owner URL.
 
 After applying migrations through 0025, run the
-`provision-expiry-worker` Flask CLI command from a trusted operator
+`provision-expiry-worker` Flask CLI command (for example, `flask --app backend/run.py provision-expiry-worker`) from a trusted operator
 environment with `ADMIN_DATABASE_URL` set. Set the resulting dedicated
 connection URL in the protected Cron Job environment variable
 `EXPIRY_WORKER_DATABASE_URL`. The Cron Job Blueprint entry is not active
