@@ -13,7 +13,8 @@ from .extensions import db
 from .models import (
     ConsignmentSettlementStatement, ConsignmentSupplierPaymentAllocation,
     SupplierConsignmentAgreement, Supplier, SupplierBeneficiary,
-    SupplierCreditNote, SupplierInvoice, SupplierPayoutInstruction,
+    SupplierCreditNote, SupplierInvoice, SupplierPayment,
+    SupplierPaymentAllocation, SupplierPayoutInstruction,
 )
 from .payment_providers import PayoutRequest, get_payment_provider
 from .permissions import company_permission_required
@@ -352,4 +353,272 @@ def supplier_obligations(_user, supplier_id):
             "Simulated supplier payouts are not payments and do not reduce either balance.",
             "Negative consignment statements are credit adjustments and are excluded from cash-payable balances.",
         ],
+    })
+
+
+def _payment_money(value, field):
+    try:
+        amount = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValueError(f"{field} must be a valid amount.") from None
+    if (not amount.is_finite() or amount <= 0
+            or amount > Decimal("999999999999.99")
+            or amount.as_tuple().exponent < -2):
+        raise ValueError(f"{field} must be positive and use no more than two decimal places.")
+    return amount.quantize(Decimal("0.01"))
+
+
+def _supplier_payment_json(item, allocations=None):
+    if allocations is None:
+        allocations = db.session.scalars(select(SupplierPaymentAllocation).where(
+            SupplierPaymentAllocation.company_id == item.company_id,
+            SupplierPaymentAllocation.payment_id == item.id,
+        ).order_by(SupplierPaymentAllocation.id)).all()
+    return {
+        "id": str(item.id), "supplier_id": str(item.supplier_id),
+        "payment_reference": item.payment_reference,
+        "payment_date": item.payment_date.isoformat(),
+        "payment_method": item.payment_method, "currency": item.currency,
+        "amount": str(item.amount), "evidence_reference": item.evidence_reference,
+        "notes": item.notes,
+        "created_by_user_id": str(item.created_by_user_id),
+        "created_at": item.created_at.isoformat() if item.created_at else None,
+        "allocations": [{
+            "invoice_id": str(row.invoice_id) if row.invoice_id else None,
+            "statement_id": str(row.statement_id) if row.statement_id else None,
+            "amount": str(row.amount),
+        } for row in allocations],
+    }
+
+
+@supplier_payouts_bp.get("/suppliers/<uuid:supplier_id>/payments")
+@login_required
+@company_permission_required("manage_suppliers")
+def list_supplier_payments(_user, supplier_id):
+    company_id = _company()
+    supplier = db.session.scalar(select(Supplier).where(
+        Supplier.id == supplier_id, Supplier.company_id == company_id
+    ))
+    if supplier is None:
+        return jsonify({"error": "Supplier not found."}), 404
+    rows = db.session.scalars(select(SupplierPayment).where(
+        SupplierPayment.company_id == company_id,
+        SupplierPayment.supplier_id == supplier_id,
+    ).order_by(SupplierPayment.payment_date.desc(),
+               SupplierPayment.created_at.desc()).limit(200)).all()
+    return jsonify({"items": [_supplier_payment_json(row) for row in rows]})
+
+
+@supplier_payouts_bp.post("/suppliers/<uuid:supplier_id>/payments")
+@login_required
+@company_permission_required("manage_suppliers")
+def record_supplier_payment(user, supplier_id):
+    """Record a completed payment and allocate every cent to open payable sources."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object."}), 400
+    company_id = _company()
+    try:
+        supplier = db.session.scalar(select(Supplier).where(
+            Supplier.id == supplier_id, Supplier.company_id == company_id
+        ).with_for_update())
+        if supplier is None:
+            return jsonify({"error": "Supplier not found."}), 404
+        if supplier.status != "approved":
+            return jsonify({"error": "Only approved suppliers can receive recorded payments."}), 409
+
+        reference = _text(data, "payment_reference", 120)
+        method = _text(data, "payment_method", 40)
+        currency = _text(data, "currency", 3).upper()
+        if len(currency) != 3 or not currency.isascii() or not currency.isalpha():
+            raise ValueError("Currency must be a three-letter code.")
+        try:
+            payment_date = date.fromisoformat(data.get("payment_date", ""))
+        except (ValueError, TypeError):
+            raise ValueError("Payment date must use YYYY-MM-DD.") from None
+        if payment_date > date.today():
+            raise ValueError("Payment date cannot be in the future.")
+        evidence = data.get("evidence_reference")
+        notes = data.get("notes")
+        for field, value, limit in (("evidence reference", evidence, 500), ("notes", notes, 1000)):
+            if value is not None and (not isinstance(value, str) or len(value.strip()) > limit):
+                raise ValueError(f"{field.title()} must be {limit} characters or fewer.")
+
+        amount = _payment_money(data.get("amount"), "Payment amount")
+        payload = data.get("allocations")
+        if not isinstance(payload, list) or not payload or len(payload) > 100:
+            raise ValueError("Provide between one and 100 invoice or statement allocations.")
+        parsed, seen = [], set()
+        for entry in payload:
+            if not isinstance(entry, dict):
+                raise ValueError("Each allocation must be an object.")
+            has_invoice = bool(entry.get("invoice_id"))
+            has_statement = bool(entry.get("statement_id"))
+            if has_invoice == has_statement:
+                raise ValueError("Each allocation must identify exactly one invoice or statement.")
+            source_type = "invoice" if has_invoice else "statement"
+            try:
+                source_id = UUID(str(entry.get("invoice_id" if has_invoice else "statement_id")))
+            except (ValueError, TypeError, AttributeError):
+                raise ValueError("Each allocation requires a valid source ID.") from None
+            key = (source_type, source_id)
+            if key in seen:
+                raise ValueError("A payable source may appear only once per payment.")
+            seen.add(key)
+            parsed.append((source_type, source_id, _payment_money(entry.get("amount"), "Allocation amount")))
+
+        if sum((row[2] for row in parsed), Decimal("0")) != amount:
+            raise ValueError("Payment amount must equal the sum of all allocations.")
+
+        invoice_ids = [source_id for kind, source_id, _ in parsed if kind == "invoice"]
+        statement_ids = [source_id for kind, source_id, _ in parsed if kind == "statement"]
+        invoices = db.session.scalars(select(SupplierInvoice).where(
+            SupplierInvoice.company_id == company_id,
+            SupplierInvoice.supplier_id == supplier_id,
+            SupplierInvoice.id.in_(invoice_ids),
+        ).order_by(SupplierInvoice.id).with_for_update()).all() if invoice_ids else []
+        if len(invoices) != len(invoice_ids):
+            raise ValueError("Every invoice must belong to this supplier and company.")
+        statements = db.session.scalars(select(ConsignmentSettlementStatement).join(
+            SupplierConsignmentAgreement,
+            (SupplierConsignmentAgreement.company_id == ConsignmentSettlementStatement.company_id)
+            & (SupplierConsignmentAgreement.id == ConsignmentSettlementStatement.agreement_id),
+        ).where(
+            ConsignmentSettlementStatement.company_id == company_id,
+            SupplierConsignmentAgreement.supplier_id == supplier_id,
+            ConsignmentSettlementStatement.id.in_(statement_ids),
+        ).order_by(ConsignmentSettlementStatement.id).with_for_update()).all() if statement_ids else []
+        if len(statements) != len(statement_ids):
+            raise ValueError("Every statement must belong to this supplier and company.")
+        if any(row.match_status != "matched" for row in invoices):
+            raise ValueError("Payments can only be allocated to matched supplier invoices.")
+        if any(row.status != "approved" or row.total_amount <= 0 for row in statements):
+            raise ValueError("Payments can only be allocated to approved positive statements; credit statements are not cash payables.")
+        sources = {("invoice", row.id): row for row in invoices}
+        sources.update({("statement", row.id): row for row in statements})
+        if any(row.currency != currency for row in sources.values()):
+            raise ValueError("Payment currency must match every allocated payable source.")
+
+        credits = {}
+        if invoice_ids:
+            credit_rows = db.session.execute(select(
+                SupplierCreditNote.invoice_id,
+                func.coalesce(func.sum(SupplierCreditNote.total_amount), 0),
+            ).where(
+                SupplierCreditNote.company_id == company_id,
+                SupplierCreditNote.supplier_id == supplier_id,
+                SupplierCreditNote.invoice_id.in_(invoice_ids),
+            ).group_by(SupplierCreditNote.invoice_id)).all()
+            credits = {key: Decimal(str(value)) for key, value in credit_rows}
+
+        paid_invoices = {}
+        if invoice_ids:
+            paid_rows = db.session.execute(select(
+                SupplierPaymentAllocation.invoice_id,
+                func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0),
+            ).where(
+                SupplierPaymentAllocation.company_id == company_id,
+                SupplierPaymentAllocation.invoice_id.in_(invoice_ids),
+            ).group_by(SupplierPaymentAllocation.invoice_id)).all()
+            paid_invoices = {key: Decimal(str(value)) for key, value in paid_rows}
+
+        paid_statements = {}
+        if statement_ids:
+            old_paid = db.session.execute(select(
+                ConsignmentSupplierPaymentAllocation.statement_id,
+                func.coalesce(func.sum(ConsignmentSupplierPaymentAllocation.amount), 0),
+            ).where(
+                ConsignmentSupplierPaymentAllocation.company_id == company_id,
+                ConsignmentSupplierPaymentAllocation.statement_id.in_(statement_ids),
+            ).group_by(ConsignmentSupplierPaymentAllocation.statement_id)).all()
+            new_paid = db.session.execute(select(
+                SupplierPaymentAllocation.statement_id,
+                func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0),
+            ).where(
+                SupplierPaymentAllocation.company_id == company_id,
+                SupplierPaymentAllocation.statement_id.in_(statement_ids),
+            ).group_by(SupplierPaymentAllocation.statement_id)).all()
+            paid_statements = {key: Decimal(str(value)) for key, value in old_paid}
+            for key, value in new_paid:
+                paid_statements[key] = paid_statements.get(key, Decimal("0")) + Decimal(str(value))
+
+        for kind, source_id, allocation_amount in parsed:
+            row = sources[(kind, source_id)]
+            if kind == "invoice":
+                payable = max(Decimal(row.total_amount) - credits.get(source_id, Decimal("0")), Decimal("0"))
+                already_paid = paid_invoices.get(source_id, Decimal("0"))
+            else:
+                payable = Decimal(row.total_amount)
+                already_paid = paid_statements.get(source_id, Decimal("0"))
+            outstanding = max(payable - already_paid, Decimal("0"))
+            if allocation_amount > outstanding:
+                raise ValueError(f"Allocation exceeds the outstanding balance for {kind} {source_id}.")
+
+        payment = SupplierPayment(
+            company_id=company_id, supplier_id=supplier_id,
+            payment_reference=reference, payment_date=payment_date,
+            payment_method=method, currency=currency, amount=amount,
+            evidence_reference=evidence.strip() if evidence else None,
+            notes=notes.strip() if notes else None, created_by_user_id=user.id,
+        )
+        db.session.add(payment)
+        db.session.flush()
+        allocation_rows = [SupplierPaymentAllocation(
+            company_id=company_id, payment_id=payment.id,
+            invoice_id=source_id if kind == "invoice" else None,
+            statement_id=source_id if kind == "statement" else None,
+            amount=allocation_amount,
+        ) for kind, source_id, allocation_amount in parsed]
+        db.session.add_all(allocation_rows)
+        record_audit_event(db.session, user.id, "supplier_payment_recorded", company_id, {
+            "payment_id": str(payment.id), "supplier_id": str(supplier_id),
+            "payment_reference": reference, "amount": str(amount),
+            "currency": currency, "allocation_count": len(parsed),
+        })
+        result = _supplier_payment_json(payment, allocation_rows)
+        db.session.commit()
+    except ValueError as error:
+        db.session.rollback()
+        return jsonify({"error": str(error)}), 400
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Payment reference or allocation already exists."}), 409
+    return jsonify({"item": result}), 201
+
+
+@supplier_payouts_bp.get("/supplier-invoices/<uuid:invoice_id>/balance")
+@login_required
+@company_permission_required("manage_suppliers")
+def supplier_invoice_balance(_user, invoice_id):
+    company_id = _company()
+    invoice = db.session.scalar(select(SupplierInvoice).where(
+        SupplierInvoice.id == invoice_id, SupplierInvoice.company_id == company_id
+    ))
+    if invoice is None:
+        return jsonify({"error": "Supplier invoice not found."}), 404
+    credit = db.session.scalar(select(
+        func.coalesce(func.sum(SupplierCreditNote.total_amount), 0)
+    ).where(
+        SupplierCreditNote.company_id == company_id,
+        SupplierCreditNote.invoice_id == invoice.id,
+    ))
+    paid = db.session.scalar(select(
+        func.coalesce(func.sum(SupplierPaymentAllocation.amount), 0)
+    ).where(
+        SupplierPaymentAllocation.company_id == company_id,
+        SupplierPaymentAllocation.invoice_id == invoice.id,
+    ))
+    payable = max(Decimal(invoice.total_amount) - Decimal(str(credit or 0)), Decimal("0"))
+    allocated = Decimal(str(paid or 0))
+    outstanding = max(payable - allocated, Decimal("0"))
+    return jsonify({
+        "invoice_id": str(invoice.id), "match_status": invoice.match_status,
+        "currency": invoice.currency, "invoice_total": str(invoice.total_amount),
+        "credit_notes_total": str(credit or 0), "allocated_payments": str(allocated),
+        "outstanding_amount": str(outstanding),
+        "payment_status": (
+            "not_payable" if invoice.match_status != "matched" or payable == 0 else
+            "unpaid" if allocated == 0 else
+            "paid" if allocated == payable else "partially_paid"
+        ),
     })
