@@ -345,7 +345,9 @@ def supplier_obligations(_user, supplier_id):
             "invoice_date": row.invoice_date.isoformat(), "currency": row.currency,
             "invoice_total": str(row.total_amount), "credit_notes_total": str(credit),
             "allocated_payments": str(allocated), "outstanding": str(outstanding),
-            "payment_status": ("not_payable" if payable == 0 else
+            "overpayment_amount": str(max(allocated - payable, Decimal("0"))),
+            "payment_status": ("not_payable" if payable == 0 and allocated == 0 else
+                               "overpaid" if allocated > payable else
                                "unpaid" if allocated == 0 else
                                "paid" if allocated == payable else "partially_paid"),
         })
