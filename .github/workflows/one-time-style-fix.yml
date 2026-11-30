@@ -1,0 +1,48 @@
+name: One-time Python style repair
+
+on:
+  push:
+    branches: ["feature/supplier-beneficiaries-payout-approval-v3"]
+
+permissions:
+  contents: write
+
+jobs:
+  repair:
+    if: "!contains(github.event.head_commit.message, '[style-fix]')"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v7
+        with:
+          ref: feature/supplier-beneficiaries-payout-approval-v3
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install formatters
+        run: python -m pip install ruff autopep8
+
+      - name: Fix imports and line formatting
+        run: |
+          ruff check --select I --fix .
+          ruff format .
+          autopep8 --recursive --in-place --aggressive --max-line-length 100 backend migrations tests
+          ruff check .
+
+      - name: Commit formatting repairs
+        run: |
+          set -euo pipefail
+          rm .github/workflows/one-time-style-fix.yml
+          if git diff --quiet; then
+            echo "No formatting changes were needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "[style-fix] Apply Python lint formatting"
+          git push origin HEAD:feature/supplier-beneficiaries-payout-approval-v3
