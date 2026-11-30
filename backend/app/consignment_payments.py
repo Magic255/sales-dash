@@ -17,6 +17,7 @@ from .models import (
     SupplierPayment,
     SupplierPaymentAllocation,
     SupplierConsignmentAgreement,
+    Supplier,
 )
 from .permissions import company_permission_required
 
@@ -123,6 +124,12 @@ def record_consignment_payment(user, agreement_id):
         ).with_for_update())
         if agreement is None:
             return jsonify({"error": "Consignment agreement not found."}), 404
+        supplier = db.session.scalar(select(Supplier).where(
+            Supplier.id == agreement.supplier_id,
+            Supplier.company_id == company_id,
+        ).with_for_update())
+        if supplier is None:
+            return jsonify({"error": "Supplier not found."}), 404
         reference = data.get("payment_reference")
         method = data.get("payment_method")
         evidence = data.get("evidence_reference")
