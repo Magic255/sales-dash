@@ -275,13 +275,29 @@ def consignment_statement_balance(_user, statement_id):
         statement.id, Decimal("0")
     )
     payable = max(Decimal(statement.total_amount), Decimal("0"))
+    reserved_row = db.session.execute(select(
+        func.coalesce(func.sum(SupplierPayoutAllocation.amount), 0)
+    ).join(
+        SupplierPayoutInstruction,
+        (SupplierPayoutInstruction.company_id == SupplierPayoutAllocation.company_id)
+        & (SupplierPayoutInstruction.id == SupplierPayoutAllocation.payout_id),
+    ).where(
+        SupplierPayoutAllocation.company_id == company_id,
+        SupplierPayoutAllocation.statement_id == statement.id,
+        SupplierPayoutInstruction.status.in_(("pending_approval", "approved")),
+    )).scalar_one()
+    reserved = Decimal(str(reserved_row or 0))
+    outstanding = max(payable - allocated, Decimal("0"))
+    available = max(outstanding - reserved, Decimal("0"))
     return jsonify({
         "statement_id": str(statement.id),
         "status": statement.status,
         "currency": statement.currency,
         "approved_amount": str(statement.total_amount),
         "allocated_amount": str(allocated),
-        "outstanding_amount": str(max(payable - allocated, Decimal("0"))),
+        "outstanding_amount": str(outstanding),
+        "reserved_for_payout": str(reserved),
+        "available_to_pay": str(available),
         "credit_balance": str(max(-Decimal(statement.total_amount), Decimal("0"))),
         "payment_status": (
             "not_payable" if payable == 0 else
