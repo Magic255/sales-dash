@@ -15,7 +15,7 @@ from .models import (
     ConsignmentSupplierPaymentAllocation,
     SupplierConsignmentAgreement, Supplier, SupplierBeneficiary,
     SupplierCreditNote, SupplierInvoice, SupplierPayment,
-    SupplierPaymentAllocation, SupplierPayoutInstruction,
+    SupplierPaymentAllocation, SupplierPayoutAllocation, SupplierPayoutInstruction,
 )
 from .payment_providers import PayoutRequest, get_payment_provider
 from .permissions import company_permission_required
@@ -50,6 +50,10 @@ def _beneficiary_json(item):
 
 
 def _payout_json(item):
+    allocations = db.session.scalars(select(SupplierPayoutAllocation).where(
+        SupplierPayoutAllocation.company_id == item.company_id,
+        SupplierPayoutAllocation.payout_id == item.id,
+    ).order_by(SupplierPayoutAllocation.id)).all()
     return {
         "id": str(item.id), "supplier_id": str(item.supplier_id),
         "beneficiary_id": str(item.beneficiary_id), "amount": str(item.amount),
@@ -59,7 +63,46 @@ def _payout_json(item):
         "provider_transaction_id": item.provider_transaction_id,
         "simulated": item.simulated,
         "created_at": item.created_at.isoformat(),
+        "allocations": [{
+            "invoice_id": str(row.invoice_id) if row.invoice_id else None,
+            "statement_id": str(row.statement_id) if row.statement_id else None,
+            "amount": str(row.amount),
+        } for row in allocations],
     }
+
+
+def _reserved_payout_balances(company_id, invoice_ids=None, statement_ids=None):
+    invoice_reserved, statement_reserved = {}, {}
+    active_statuses = ("pending_approval", "approved")
+    if invoice_ids:
+        rows = db.session.execute(select(
+            SupplierPayoutAllocation.invoice_id,
+            func.coalesce(func.sum(SupplierPayoutAllocation.amount), 0),
+        ).join(
+            SupplierPayoutInstruction,
+            (SupplierPayoutInstruction.company_id == SupplierPayoutAllocation.company_id)
+            & (SupplierPayoutInstruction.id == SupplierPayoutAllocation.payout_id),
+        ).where(
+            SupplierPayoutAllocation.company_id == company_id,
+            SupplierPayoutAllocation.invoice_id.in_(invoice_ids),
+            SupplierPayoutInstruction.status.in_(active_statuses),
+        ).group_by(SupplierPayoutAllocation.invoice_id)).all()
+        invoice_reserved = {key: Decimal(str(value)) for key, value in rows}
+    if statement_ids:
+        rows = db.session.execute(select(
+            SupplierPayoutAllocation.statement_id,
+            func.coalesce(func.sum(SupplierPayoutAllocation.amount), 0),
+        ).join(
+            SupplierPayoutInstruction,
+            (SupplierPayoutInstruction.company_id == SupplierPayoutAllocation.company_id)
+            & (SupplierPayoutInstruction.id == SupplierPayoutAllocation.payout_id),
+        ).where(
+            SupplierPayoutAllocation.company_id == company_id,
+            SupplierPayoutAllocation.statement_id.in_(statement_ids),
+            SupplierPayoutInstruction.status.in_(active_statuses),
+        ).group_by(SupplierPayoutAllocation.statement_id)).all()
+        statement_reserved = {key: Decimal(str(value)) for key, value in rows}
+    return invoice_reserved, statement_reserved
 
 
 @supplier_payouts_bp.get("/suppliers/<uuid:supplier_id>/beneficiaries")
