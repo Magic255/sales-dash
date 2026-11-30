@@ -162,3 +162,46 @@ This milestone records ownership and sales quantities only. It does not
 automatically settle supplier balances, calculate commissions, make payments,
 or change FIFO sales allocation. Consigned stock remains subject to the same
 compliance quarantine, expiry and stock availability controls as other stock.
+
+
+## Consignment settlement statements
+
+Create a period statement with
+`POST /api/consignment-agreements/{agreement_id}/settlements`:
+
+```json
+{
+  "period_start": "2026-11-01",
+  "period_end": "2026-11-30"
+}
+```
+
+Periods are inclusive, must fall within the agreement dates, cannot end in the
+future, and cannot overlap another statement for the same agreement. The
+statement is a snapshot: it records gross sale movements, void reversals,
+net sold quantity, the purchase-order receipt unit cost, and the amount due
+in the agreement currency. A sold consigned batch without a traceable receipt
+cost blocks statement creation rather than silently valuing it at zero.
+Conflicting receipt costs for a batch also block settlement.
+
+Sales are attributed by the sale date. A void reversal is attributed by the
+date the stock was actually returned to its original batch. Therefore a void
+recorded after an earlier statement produces a negative adjustment in the
+later period instead of rewriting the earlier approved statement. The amount
+is calculated as net quantity multiplied by the agreed purchase-order unit
+cost, rounded to two decimal places. A negative total is valid where reversals
+exceed new consigned sales in a period.
+
+Review statements with
+`GET /api/consignment-agreements/{agreement_id}/settlements` or retrieve one
+with `GET /api/consignment-settlements/{statement_id}`. Approve a draft using
+`POST /api/consignment-settlements/{statement_id}/approve`. Creation and
+approval are audited. Approved statements are immutable snapshots; settlement
+lines are insert-only at the database permission layer.
+
+The agreement stock report reflects settlement progress as `not_started`,
+`review_required`, or `approved_not_paid`, and reports the count and approved
+statement total. Approval is not payment. This workflow does not create a
+payable, post a general-ledger entry, transfer funds, or mark a supplier as
+paid. Reconcile and authorize payment through the retailer's separate finance
+controls.
