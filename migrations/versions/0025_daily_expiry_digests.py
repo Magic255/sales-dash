@@ -84,7 +84,7 @@ def upgrade():
         ON companies FOR SELECT TO sales_dash_expiry_worker
         USING (true)
     """)
-    for table in ("products", "stock_batches", "stock_movements", "company_memberships"):
+    for table in ("products", "stock_batches", "stock_movements"):
         op.execute(f"""
             CREATE POLICY expiry_worker_{table}_tenant_select
             ON {table} FOR SELECT TO sales_dash_expiry_worker
@@ -93,6 +93,16 @@ def upgrade():
                 NULLIF(current_setting('app.current_company_id', true), '')::uuid
             )
         """)
+    op.execute("""
+        CREATE POLICY expiry_worker_company_memberships_tenant_select
+        ON company_memberships FOR SELECT TO sales_dash_expiry_worker
+        USING (
+            company_id =
+                NULLIF(current_setting('app.current_company_id', true), '')::uuid
+            AND role IN ('admin', 'manager')
+            AND status = 'active'
+        )
+    """)
     op.execute("""
         CREATE POLICY expiry_worker_state_tenant_access
         ON inventory_expiry_alert_states
@@ -154,10 +164,14 @@ def downgrade():
         "DROP POLICY IF EXISTS expiry_worker_state_tenant_access "
         "ON inventory_expiry_alert_states"
     )
-    for table in ("products", "stock_batches", "stock_movements", "company_memberships"):
+    for table in ("products", "stock_batches", "stock_movements"):
         op.execute(
             f"DROP POLICY IF EXISTS expiry_worker_{table}_tenant_select ON {table}"
         )
+    op.execute(
+        "DROP POLICY IF EXISTS expiry_worker_company_memberships_tenant_select "
+        "ON company_memberships"
+    )
     op.execute(
         "DROP POLICY IF EXISTS expiry_worker_company_dispatch ON companies"
     )
@@ -195,6 +209,16 @@ def downgrade():
         "ON company_memberships FROM sales_dash_expiry_worker"
     )
     op.execute("REVOKE USAGE ON SCHEMA public FROM sales_dash_expiry_worker")
+    op.execute("""
+        DO $
+        BEGIN
+            EXECUTE format(
+                'REVOKE CONNECT ON DATABASE %I FROM sales_dash_expiry_worker',
+                current_database()
+            );
+        END
+        $;
+    """)
     op.execute("ALTER ROLE sales_dash_expiry_worker NOLOGIN")
     op.drop_constraint(
         "notification_type_is_supported", "app_notifications", type_="check"
