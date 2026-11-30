@@ -22,10 +22,10 @@ def main():
             if connection.dialect.name != "postgresql":
                 raise RuntimeError("The expiry worker requires PostgreSQL.")
             role = connection.execute(text("""
-                SELECT current_user, rol super, rolbypassrls
+                SELECT current_user, rolsuper, rolbypassrls
                 FROM pg_catalog.pg_roles
                 WHERE rolname = current_user
-            """.replace("rol super", "rolsuper"))).one()
+            """)).one()
             if role[0] != "sales_dash_expiry_worker" or role[1] or role[2]:
                 raise RuntimeError(
                     "Connect using the non-superuser, non-BYPASSRLS "
