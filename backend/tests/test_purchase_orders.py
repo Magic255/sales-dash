@@ -695,7 +695,8 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
         assert statement["status"] == "draft"
         assert statement["currency"] == "TZS"
         assert statement["total_amount"] == "20.00"
-        assert statement["lines"][0]["sold_quantity"] == "2.000"
+        assert statement["lines"][0]["sold_quantity"] == "3.000"
+        assert statement["lines"][0]["net_sold_quantity"] == "2.000"
         assert statement["lines"][0]["voided_quantity"] == "1.000"
         assert statement["lines"][0]["unit_cost"] == "10.00"
 
