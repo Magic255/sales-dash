@@ -2478,6 +2478,7 @@ async function loadSupplierPayouts() {
           message.textContent = result.item.message || "Payout simulation completed. No funds were sent.";
           await loadSupplierPaymentObligations();
           await loadSupplierPayouts();
+          renderSupplierPayoutAllocations();
         } catch (error) {
           message.textContent = error.message;
           approve.disabled = false;
@@ -2501,6 +2502,7 @@ async function loadSupplierPayouts() {
           message.textContent = "Pending payout cancelled; its reserved balance has been released.";
           await loadSupplierPaymentObligations();
           await loadSupplierPayouts();
+          renderSupplierPayoutAllocations();
         } catch (error) {
           message.textContent = error.message;
           cancel.disabled = false;
