@@ -266,3 +266,80 @@ footer { color: #8295aa; }
   .primary-button { transition: none; }
   .primary-button:hover { transform: none; }
 }
+
+
+/* Executive polish: calm motion, confident contrast, and clear focus */
+body::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  top: 8%;
+  right: -18rem;
+  width: 34rem;
+  height: 34rem;
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle, rgba(75, 177, 164, .13), rgba(55, 91, 145, .07) 42%, transparent 70%);
+  filter: blur(18px);
+  animation: executive-glow-drift 26s ease-in-out infinite alternate;
+}
+
+.welcome {
+  animation: executive-rise .75s cubic-bezier(.2, .7, .25, 1) both;
+}
+.auth-panel {
+  animation: executive-rise .65s .08s cubic-bezier(.2, .7, .25, 1) both;
+}
+.feature {
+  transition: transform .24s ease, border-color .24s ease, box-shadow .24s ease, background-color .24s ease;
+}
+.feature:hover {
+  transform: translateY(-5px);
+  border-color: rgba(102, 224, 197, .38);
+  background: rgba(20, 39, 57, .92);
+  box-shadow: 0 22px 48px rgba(0, 0, 0, .24), inset 0 1px rgba(255,255,255,.055);
+}
+.metric {
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
+}
+.metric:hover {
+  transform: translateY(-3px);
+  border-color: rgba(102, 224, 197, .34);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .22), inset 0 1px rgba(255,255,255,.05);
+}
+.module-tab { transition: color .18s ease, border-color .18s ease, background-color .18s ease; }
+.module-tab:hover { color: #e5fbf5; background: rgba(102, 224, 197, .045); }
+.table-wrap, .audit-table-wrap { box-shadow: 0 14px 38px rgba(0, 0, 0, .12); }
+.data-table tbody tr, .audit-table tbody tr { transition: background-color .16s ease; }
+.data-table tbody tr:hover, .audit-table tbody tr:hover { background: rgba(102, 224, 197, .045); }
+.primary-button:active, .secondary-button:active, .table-action:active { transform: translateY(1px); }
+.primary-button:focus-visible, .secondary-button:focus-visible, .table-action:focus-visible {
+  outline: 2px solid var(--brand-gold);
+  outline-offset: 3px;
+}
+.form-message { color: #b9e9df; }
+.number { color: var(--brand-gold); }
+.feature h2 { letter-spacing: -.025em; }
+.status { animation: status-soft-pulse 4.5s ease-in-out infinite; }
+
+@keyframes executive-rise {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes executive-glow-drift {
+  from { transform: translate3d(0, -2%, 0) scale(.94); opacity: .72; }
+  to { transform: translate3d(-18%, 12%, 0) scale(1.08); opacity: 1; }
+}
+@keyframes status-soft-pulse {
+  0%, 100% { box-shadow: inset 0 1px rgba(255,255,255,.035), 0 10px 35px rgba(0,0,0,.12); }
+  50% { box-shadow: inset 0 1px rgba(255,255,255,.05), 0 12px 38px rgba(40, 166, 148, .10); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  .feature:hover, .metric:hover, .primary-button:hover { transform: none; }
+}
