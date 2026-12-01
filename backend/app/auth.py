@@ -82,7 +82,7 @@ def _login_lockout_response(email: str):
     remaining = store.ttl(lockout_key)
     if remaining and remaining > 0:
         return (
-            jsonify({"error": "Too many failed sign-in attempts. Try again in 15 minutes."}),
+            jsonify({"error": "Too many failed sign-in attempts. Please wait before trying again."}),
             429,
             {"Retry-After": str(remaining)},
         )
@@ -108,13 +108,13 @@ def _record_failed_login(email: str):
     if result == -1:
         remaining = store.ttl(lockout_key)
         return (
-            jsonify({"error": "Too many failed sign-in attempts. Try again in 15 minutes."}),
+            jsonify({"error": "Too many failed sign-in attempts. Please wait before trying again."}),
             429,
             {"Retry-After": str(max(1, remaining))},
         )
     if result > 0:
         return (
-            jsonify({"error": "Too many failed sign-in attempts. Try again in 15 minutes."}),
+            jsonify({"error": "Too many failed sign-in attempts. Please wait before trying again."}),
             429,
             {"Retry-After": str(result)},
         )
