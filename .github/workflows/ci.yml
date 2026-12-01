@@ -2,9 +2,10 @@ name: SALES DASH checks
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "feature/signup-email-code-preview"]
   pull_request:
     branches: ["main", "fix/vercel-flask-entrypoint"]
+  workflow_dispatch:
 
 jobs:
   quality:
