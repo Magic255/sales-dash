@@ -161,3 +161,11 @@ footer span { color: #51d6bd; padding: 0 6px; }
 
 #dashboard-salespeople-panel[hidden] { display: none; }
 #dashboard-salespeople-panel .table-wrap { margin-top: 14px; }
+
+
+/* Registration and verification preview */
+.preview-notice { display: grid; gap: 5px; margin: 16px 0; padding: 13px 14px; border: 1px solid #66552d; border-radius: 10px; background: #211d14; color: #f2d99b; font-size: 12px; line-height: 1.55; }
+.preview-notice strong { color: #ffe6a8; font-size: 12px; }
+.optional-label { color: #91a4bb; font-weight: 400; }
+#signup-code { max-width: 260px; text-align: center; font-size: 24px; font-weight: 750; letter-spacing: .35em; }
+#signup-panel[hidden], #signup-code-panel[hidden] { display: none; }

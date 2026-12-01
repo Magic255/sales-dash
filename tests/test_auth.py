@@ -244,6 +244,105 @@ def test_login_is_rate_limited_per_account_across_different_ips():
             db.drop_all()
 
 
+def test_five_failed_logins_trigger_15_minute_account_ip_cooldown():
+    class FakeLoginStore:
+        def __init__(self):
+            self.values = {}
+            self.expirations = {}
+
+        def ttl(self, key):
+            return self.expirations.get(key, -2)
+
+        def eval(self, _script, _numkeys, failures_key, lockout_key, _window, threshold, lockout):
+            blocked = self.ttl(lockout_key)
+            if blocked > 0:
+                return blocked
+            count = self.values.get(failures_key, 0) + 1
+            self.values[failures_key] = count
+            if count == 1:
+                self.expirations[failures_key] = 900
+            if count >= int(threshold):
+                self.values.pop(failures_key, None)
+                self.expirations[lockout_key] = int(lockout)
+                return -1
+            return 0
+
+        def delete(self, *keys):
+            for key in keys:
+                self.values.pop(key, None)
+                self.expirations.pop(key, None)
+
+    application = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "failed-login-test-secret",
+            "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+            "RATELIMIT_STORAGE_URI": "memory://",
+        }
+    )
+    with application.app_context():
+        db.create_all()
+        user = User(
+            email="cooldown@example.test",
+            display_name="Cooldown User",
+            password_hash=PasswordHasher().hash("a-very-strong-test-password"),
+            email_verified=True,
+        )
+        company = Company(name="Cooldown Company", slug="cooldown-company")
+        db.session.add_all([user, company])
+        db.session.flush()
+        db.session.add(
+            CompanyMembership(
+                user_id=user.id, company_id=company.id, role="admin", status="active"
+            )
+        )
+        db.session.commit()
+        application.extensions["login_failure_store"] = FakeLoginStore()
+
+        client = application.test_client()
+        for _ in range(4):
+            response = client.post(
+                "/api/auth/login",
+                json={"email": "cooldown@example.test", "password": "wrong-password"},
+                environ_base={"REMOTE_ADDR": "192.0.2.44"},
+            )
+            assert response.status_code == 401
+
+        fifth = client.post(
+            "/api/auth/login",
+            json={"email": "cooldown@example.test", "password": "wrong-password"},
+            environ_base={"REMOTE_ADDR": "192.0.2.44"},
+        )
+        assert fifth.status_code == 429
+        assert fifth.headers["Retry-After"] == "900"
+
+        blocked = client.post(
+            "/api/auth/login",
+            json={
+                "email": "cooldown@example.test",
+                "password": "a-very-strong-test-password",
+            },
+            environ_base={"REMOTE_ADDR": "192.0.2.44"},
+        )
+        assert blocked.status_code == 429
+
+        # A different IP is not locked out by an attacker targeting this account.
+        allowed = client.post(
+            "/api/auth/login",
+            json={
+                "email": "cooldown@example.test",
+                "password": "a-very-strong-test-password",
+            },
+            environ_base={"REMOTE_ADDR": "192.0.2.45"},
+        )
+        assert allowed.status_code == 200
+
+        db.session.remove()
+        db.drop_all()
+
+
 def test_incrementing_auth_version_revokes_existing_sessions(app):
     client = app.test_client()
     login_response = client.post(

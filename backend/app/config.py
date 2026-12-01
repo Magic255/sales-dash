@@ -44,7 +44,11 @@ class Config:
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
     SESSION_REFRESH_EACH_REQUEST = False
 
-    RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
+    # Prefer the app-specific override; otherwise use Upstash's native Redis URL.
+    _rate_limit_uri = os.environ.get("RATELIMIT_STORAGE_URI")
+    if not _rate_limit_uri or _rate_limit_uri == "$SALES_DASH_REDIS_URL":
+        _rate_limit_uri = os.environ.get("SALES_DASH_REDIS_URL", "memory://")
+    RATELIMIT_STORAGE_URI = _rate_limit_uri
     RATELIMIT_HEADERS_ENABLED = True
 
     # Google personal Gmail uses smtp.gmail.com with STARTTLS on port 587.

@@ -1,4 +1,10 @@
 const loginPanel = document.querySelector("#login-panel");
+const signupPanel = document.querySelector("#signup-panel");
+const signupForm = document.querySelector("#signup-form");
+const signupMessage = document.querySelector("#signup-message");
+const signupCodePanel = document.querySelector("#signup-code-panel");
+const signupCodeForm = document.querySelector("#signup-code-form");
+const signupCodeMessage = document.querySelector("#signup-code-message");
 const companyPanel = document.querySelector("#company-panel");
 const loginForm = document.querySelector("#login-form");
 const loginMessage = document.querySelector("#login-message");
@@ -56,6 +62,8 @@ async function apiRequest(path, options = {}) {
 
 function showLogin(message = "") {
   loginPanel.hidden = false;
+  signupPanel.hidden = true;
+  signupCodePanel.hidden = true;
   companyPanel.hidden = true;
   mfaLoginPanel.hidden = true;
   invitationRegistrationPanel.hidden = true;
@@ -509,4 +517,48 @@ passwordResetForm.addEventListener("submit", async (event) => {
   } finally {
     button.disabled = false;
   }
+});
+
+
+// Registration UI preview: deliberately does not create an account or store credentials.
+let signupPreviewEmail = "";
+document.querySelector("#show-signup-button").addEventListener("click", () => {
+  loginPanel.hidden = true;
+  signupPanel.hidden = false;
+  signupCodePanel.hidden = true;
+  signupMessage.textContent = "";
+  document.querySelector("#signup-username").focus();
+});
+
+document.querySelector("#signup-back-to-login").addEventListener("click", () => showLogin());
+document.querySelector("#signup-code-back").addEventListener("click", () => {
+  signupCodePanel.hidden = true;
+  signupPanel.hidden = false;
+});
+
+signupForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const password = document.querySelector("#signup-password").value;
+  const confirmation = document.querySelector("#signup-confirm-password").value;
+  if (password !== confirmation) {
+    signupMessage.textContent = "The passwords do not match.";
+    return;
+  }
+  if (password.length < 12) {
+    signupMessage.textContent = "Use a password with at least 12 characters.";
+    return;
+  }
+  signupPreviewEmail = document.querySelector("#signup-email").value.trim();
+  document.querySelector("#signup-code-copy").textContent =
+    "When email delivery is connected, a one-time code will be sent to " + signupPreviewEmail + ".";
+  signupPanel.hidden = true;
+  signupCodePanel.hidden = false;
+  signupCodeMessage.textContent = "Preview only: no account has been created and no code has been sent.";
+  document.querySelector("#signup-code").focus();
+});
+
+signupCodeForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  signupCodeMessage.textContent =
+    "Email verification is not active in this preview. Your details have not been saved. Connect production email and database services to activate registration.";
 });
