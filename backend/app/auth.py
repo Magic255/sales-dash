@@ -10,6 +10,8 @@ from uuid import UUID
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from flask import Blueprint, current_app, jsonify, request, session
+from flask_limiter.util import get_remote_address
+from redis import Redis
 from sqlalchemy import bindparam, delete, select, text, update
 from sqlalchemy.orm import joinedload
 
@@ -41,6 +43,90 @@ def _login_account_rate_limit_key():
         secret = secret.encode("utf-8")
     digest = hmac.new(secret, email.encode("utf-8"), hashlib.sha256).hexdigest()
     return f"login-account:{digest}"
+
+
+def _login_failure_keys(email: str):
+    """Build account-and-IP scoped Redis keys without storing raw email addresses."""
+    secret = current_app.config["SECRET_KEY"]
+    if isinstance(secret, str):
+        secret = secret.encode("utf-8")
+    identity = f"{email}\0{get_remote_address()}"
+    digest = hmac.new(secret, identity.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"login-failures:{digest}", f"login-lockout:{digest}"
+
+
+def _login_failure_store():
+    """Create one Redis client per app worker when Redis-backed rate limiting is enabled."""
+    store = current_app.extensions.get("login_failure_store")
+    if store is not None:
+        return store
+    uri = str(current_app.config.get("RATELIMIT_STORAGE_URI", ""))
+    if not uri.startswith(("redis://", "rediss://")):
+        return None
+    store = Redis.from_url(
+        uri,
+        decode_responses=True,
+        socket_connect_timeout=2,
+        socket_timeout=2,
+    )
+    current_app.extensions["login_failure_store"] = store
+    return store
+
+
+def _login_lockout_response(email: str):
+    """Return a 429 response while this account/IP pair is in its 15-minute cooldown."""
+    store = _login_failure_store()
+    if store is None:
+        return None
+    _failures_key, lockout_key = _login_failure_keys(email)
+    remaining = store.ttl(lockout_key)
+    if remaining and remaining > 0:
+        return (
+            jsonify({"error": "Too many failed sign-in attempts. Try again in 15 minutes."}),
+            429,
+            {"Retry-After": str(remaining)},
+        )
+    return None
+
+
+def _record_failed_login(email: str):
+    """Lock this account/IP pair for 15 minutes after five failed password attempts."""
+    store = _login_failure_store()
+    if store is None:
+        return None
+    failures_key, lockout_key = _login_failure_keys(email)
+    script = (
+        "local blocked = redis.call('TTL', KEYS[2]); "
+        "if blocked > 0 then return blocked end; "
+        "local count = redis.call('INCR', KEYS[1]); "
+        "if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; "
+        "if count >= tonumber(ARGV[2]) then "
+        "redis.call('SET', KEYS[2], '1', 'EX', ARGV[3]); "
+        "redis.call('DEL', KEYS[1]); return -1 end; return 0"
+    )
+    result = store.eval(script, 2, failures_key, lockout_key, 900, 5, 900)
+    if result == -1:
+        remaining = store.ttl(lockout_key)
+        return (
+            jsonify({"error": "Too many failed sign-in attempts. Try again in 15 minutes."}),
+            429,
+            {"Retry-After": str(max(1, remaining))},
+        )
+    if result > 0:
+        return (
+            jsonify({"error": "Too many failed sign-in attempts. Try again in 15 minutes."}),
+            429,
+            {"Retry-After": str(result)},
+        )
+    return None
+
+
+def _clear_login_failures(email: str):
+    """Clear the account/IP failure counter after a successful sign-in."""
+    store = _login_failure_store()
+    if store is not None:
+        failures_key, lockout_key = _login_failure_keys(email)
+        store.delete(failures_key, lockout_key)
 
 
 def _current_user():
@@ -402,6 +488,14 @@ def login():
     ):
         return jsonify({"error": "Enter your email and password."}), 400
 
+    try:
+        lockout_response = _login_lockout_response(email)
+    except Exception:
+        current_app.logger.warning("Login security store is unavailable.")
+        return jsonify({"error": "Sign-in is temporarily unavailable. Please try again."}), 503
+    if lockout_response is not None:
+        return lockout_response
+
     user = find_login_user(db.session, email)
     stored_hash = (
         user.password_hash
@@ -428,7 +522,20 @@ def login():
         or not password_valid
         or not email_verified
     ):
+        try:
+            lockout_response = _record_failed_login(email)
+        except Exception:
+            current_app.logger.warning("Login failure counter could not be updated.")
+            return jsonify({"error": "Sign-in is temporarily unavailable. Please try again."}), 503
+        if lockout_response is not None:
+            return lockout_response
         return jsonify({"error": "Email or password is incorrect."}), 401
+
+    try:
+        _clear_login_failures(email)
+    except Exception:
+        current_app.logger.warning("Login failure counter could not be cleared.")
+        return jsonify({"error": "Sign-in is temporarily unavailable. Please try again."}), 503
 
     user_id = user.id
     auth_version = user.auth_version
