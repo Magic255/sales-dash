@@ -42,7 +42,50 @@
       </form>
       <button id="resend-verification-button" type="button" class="secondary-button">Resend verification email</button>
       <button id="forgot-password-button" type="button" class="secondary-button">Forgot password?</button>
+      <button id="show-signup-button" type="button" class="secondary-button">Create a new account</button>
       <p id="login-message" class="form-message" role="status" aria-live="polite"></p>
+    </section>
+
+
+
+    <section id="signup-panel" class="auth-panel" aria-labelledby="signup-title" hidden>
+      <p class="eyebrow">CREATE YOUR WORKSPACE ACCOUNT</p>
+      <h2 id="signup-title">Create your SALES DASH account</h2>
+      <p class="panel-copy">Set up your profile and organisation. Email verification is required before an account can become active.</p>
+      <div class="preview-notice" role="note"><strong>Preview mode</strong><span>This form is ready to review. Account creation and email delivery will be connected when production services are funded.</span></div>
+      <form id="signup-form" class="auth-form">
+        <label for="signup-username">Username</label>
+        <input id="signup-username" name="username" autocomplete="username" minlength="3" maxlength="40" pattern="[A-Za-z0-9._-]+" required>
+        <label for="signup-shop-name">Shop / organisation name</label>
+        <input id="signup-shop-name" name="shop_name" autocomplete="organization" maxlength="160" required>
+        <label for="signup-admin-name">Admin full name</label>
+        <input id="signup-admin-name" name="admin_name" autocomplete="name" maxlength="120" required>
+        <label for="signup-org-number">Organisation number <span class="optional-label">(optional)</span></label>
+        <input id="signup-org-number" name="organisation_number" maxlength="80" autocomplete="off">
+        <label for="signup-email">Email address</label>
+        <input id="signup-email" name="email" type="email" autocomplete="email" maxlength="320" required>
+        <label for="signup-password">Create password</label>
+        <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+        <label for="signup-confirm-password">Confirm password</label>
+        <input id="signup-confirm-password" name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+        <button type="submit" class="primary-button">Continue to email verification</button>
+      </form>
+      <p id="signup-message" class="form-message" role="status" aria-live="polite"></p>
+      <button id="signup-back-to-login" type="button" class="secondary-button">Already have an account? Sign in</button>
+    </section>
+
+    <section id="signup-code-panel" class="auth-panel" aria-labelledby="signup-code-title" hidden>
+      <p class="eyebrow">EMAIL VERIFICATION</p>
+      <h2 id="signup-code-title">Enter your 6-digit code</h2>
+      <p id="signup-code-copy" class="panel-copy">A verification code will be sent to your email address. Enter it here to verify your account.</p>
+      <div class="preview-notice" role="note"><strong>Preview only — no email sent</strong><span>The code-entry screen is shown so you can review the flow. Real code delivery, expiry and attempt limits will be enabled with the production email service.</span></div>
+      <form id="signup-code-form" class="auth-form">
+        <label for="signup-code">6-digit email code</label>
+        <input id="signup-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required>
+        <button type="submit" class="primary-button">Verify email</button>
+      </form>
+      <p id="signup-code-message" class="form-message" role="status" aria-live="polite"></p>
+      <button id="signup-code-back" type="button" class="secondary-button">Back to sign up</button>
     </section>
 
     <section id="mfa-login-panel" class="auth-panel" aria-labelledby="mfa-login-title" hidden>
