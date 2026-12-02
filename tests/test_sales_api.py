@@ -1191,7 +1191,10 @@ def test_completion_rechecks_current_product_floor_and_audits_admin_override():
         sale_id = sale.json["item"]["id"]
         blocked = client.post(f"/api/sales/{sale_id}/complete", json={})
         assert blocked.status_code == 400
-        assert "override requires a reason" in blocked.json["error"]
+        assert blocked.json["error"] == (
+            "The sale does not meet the required minimum selling price rules. "
+            "Review the discount and Admin approval requirements."
+        )
 
         completed = client.post(
             f"/api/sales/{sale_id}/complete",
