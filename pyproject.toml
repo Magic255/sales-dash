@@ -11,3 +11,6 @@ src = ["backend", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
+
+[tool.vercel]
+entrypoint = "backend.run:app"
