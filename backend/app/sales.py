@@ -898,9 +898,11 @@ def create_stock_movement(user, product_id):
         on_hand, reserved, available = _stock_balance(company_id, product_id)
         result = [_stock_movement_json(movement) for movement in created]
         db.session.commit()
-    except ValueError as error:
+    except ValueError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({
+            "error": "The stock movement could not be recorded. Check the submitted values and try again."
+        }), 400
     except IntegrityError:
         db.session.rollback()
         return jsonify({
