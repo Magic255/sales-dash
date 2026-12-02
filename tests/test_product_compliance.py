@@ -533,7 +533,10 @@ def test_category_market_policy_enforces_quarantine_authorities_and_admin_except
             },
         )
         assert missing_supplier_document.status_code == 400
-        assert "invoice or delivery note" in missing_supplier_document.json["error"]
+        assert missing_supplier_document.json["error"] == (
+            "The stock movement could not be recorded. "
+            "Check the submitted values and try again."
+        )
 
         receipt = manager_client.post(
             f"/api/products/{product_id}/stock-movements",
