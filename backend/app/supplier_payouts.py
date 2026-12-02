@@ -4,7 +4,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, current_app, jsonify, request, session
+from werkzeug.exceptions import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
@@ -30,6 +31,18 @@ from .permissions import company_permission_required
 from .supplier_balances import consignment_net_payables
 
 supplier_payouts_bp = Blueprint("supplier_payouts", __name__, url_prefix="/api")
+
+@supplier_payouts_bp.errorhandler(Exception)
+def _handle_unexpected_supplier_payout_error(error):
+    """Return a safe response instead of exposing exception details or tracebacks."""
+    if isinstance(error, HTTPException):
+        return error
+    db.session.rollback()
+    current_app.logger.error(
+        "Unhandled supplier payout request failure (%s)", type(error).__name__
+    )
+    return jsonify({"error": "Supplier payment request could not be completed."}), 500
+
 
 
 def _company():
