@@ -1240,7 +1240,10 @@ def test_order_level_discount_cannot_bypass_product_minimum_price():
             },
         )
         assert response.status_code == 400
-        assert "override requires a reason" in response.json["error"]
+        assert response.json["error"] == (
+            "The sale does not meet the required minimum selling price rules. "
+            "Review the discount and Admin approval requirements."
+        )
     finally:
         with application.app_context():
             db.session.remove()
