@@ -6,8 +6,8 @@ from uuid import UUID
 
 from flask import Blueprint, current_app, jsonify, request, session
 from sqlalchemy import func, select
-from werkzeug.exceptions import HTTPException
 from sqlalchemy.exc import IntegrityError
+from werkzeug.exceptions import HTTPException
 
 from .audit import record_audit_event
 from .auth import login_required
