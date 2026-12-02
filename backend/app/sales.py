@@ -901,7 +901,10 @@ def create_stock_movement(user, product_id):
     except ValueError:
         db.session.rollback()
         return jsonify({
-            "error": "The stock movement could not be recorded. Check the submitted values and try again."
+            "error": (
+                "The stock movement could not be recorded. "
+                "Check the submitted values and try again."
+            )
         }), 400
     except IntegrityError:
         db.session.rollback()
