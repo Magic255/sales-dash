@@ -90,12 +90,16 @@ class Company(db.Model):
     name: Mapped[str] = mapped_column(String(160), nullable=False)
     slug: Mapped[str] = mapped_column(String(80), nullable=False)
     salesperson_discount_limit: Mapped[Decimal] = mapped_column(
-        db.Numeric(5, 2), nullable=False,
-        default=Decimal("5.00"), server_default="5.00",
+        db.Numeric(5, 2),
+        nullable=False,
+        default=Decimal("5.00"),
+        server_default="5.00",
     )
     manager_discount_limit: Mapped[Decimal] = mapped_column(
-        db.Numeric(5, 2), nullable=False,
-        default=Decimal("15.00"), server_default="15.00",
+        db.Numeric(5, 2),
+        nullable=False,
+        default=Decimal("15.00"),
+        server_default="15.00",
     )
     is_active: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(
@@ -169,16 +173,22 @@ class AuditLog(db.Model):
             "'product_compliance_recalled', 'product_compliance_exception', "
             "'product_compliance_policy_updated', 'product_compliance_not_required_release', "
             "'product_compliance_evidence_uploaded', "
-            "'product_compliance_evidence_downloaded', 'supplier_created', "
-            "'supplier_approved', 'supplier_restricted', 'supplier_suspended', "
+            "'product_compliance_evidence_downloaded', 'supplier_created', 'supplier_beneficiary_created', 'supplier_beneficiary_verified', "  # noqa: E501
+            "'supplier_payout_requested', 'supplier_payout_approved', 'supplier_payout_simulated', 'supplier_payout_cancelled', 'supplier_approved', 'supplier_restricted', 'supplier_suspended', "  # noqa: E501
             "'supplier_rejected', 'supplier_re_review_required', "
             "'supplier_document_uploaded', 'supplier_document_rejected', "
-            "'supplier_document_downloaded', 'purchase_order_created', 'consignment_agreement_created', "
-            "'consignment_agreement_closed', 'consignment_settlement_statement_created', 'consignment_settlement_statement_approved', 'consignment_supplier_payment_recorded', 'purchase_order_receipt_recorded', 'supplier_invoice_recorded', 'supplier_invoice_matched', 'supplier_credit_note_recorded', 'expense_created', 'expense_voided')",
+            "'supplier_document_downloaded', 'purchase_order_created', 'consignment_agreement_created', "  # noqa: E501
+            "'consignment_agreement_closed', 'consignment_settlement_statement_created', 'consignment_settlement_statement_approved', 'consignment_supplier_payment_recorded', 'purchase_order_receipt_recorded', 'supplier_invoice_recorded', 'supplier_invoice_matched', 'supplier_credit_note_recorded', 'supplier_payment_recorded', 'expense_created', 'expense_voided')",  # noqa: E501
             name="event_type_is_supported",
         ),
-        db.Index("ix_audit_logs_company_time", "company_id", "occurred_at"),
-        db.Index("ix_audit_logs_actor_time", "actor_user_id", "occurred_at"),
+        db.Index(
+            "ix_audit_logs_company_time",
+            "company_id",
+            "occurred_at"),
+        db.Index(
+            "ix_audit_logs_actor_time",
+            "actor_user_id",
+            "occurred_at"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -369,14 +379,15 @@ class Product(db.Model):
     )
 
 
-
 class CategoryCompliancePolicy(db.Model):
     """Company-specific compliance rules for a product category and market."""
 
     __tablename__ = "category_compliance_policies"
     __table_args__ = (
         db.UniqueConstraint(
-            "company_id", "category_key", "market_country",
+            "company_id",
+            "category_key",
+            "market_country",
             name="uq_compliance_policy_company_category_country",
         ),
         db.ForeignKeyConstraint(
@@ -456,7 +467,9 @@ class SupplierDocument(db.Model):
         CheckConstraint("scan_status = 'clean'", name="supplier_document_must_be_clean"),
         db.Index(
             "ix_supplier_documents_company_supplier",
-            "company_id", "supplier_id", "created_at",
+            "company_id",
+            "supplier_id",
+            "created_at",
         ),
     )
 
@@ -478,16 +491,18 @@ class SupplierDocument(db.Model):
     )
 
 
-
-
 class SupplierConsignmentAgreement(db.Model):
     """Company-scoped agreement defining supplier ownership of received stock."""
 
     __tablename__ = "supplier_consignment_agreements"
     __table_args__ = (
-        db.UniqueConstraint("company_id", "id", name="uq_supplier_consignment_agreements_company_id"),
         db.UniqueConstraint(
-            "company_id", "supplier_id", "agreement_reference",
+            "company_id", "id", name="uq_supplier_consignment_agreements_company_id"
+        ),
+        db.UniqueConstraint(
+            "company_id",
+            "supplier_id",
+            "agreement_reference",
             name="uq_supplier_consignment_agreement_reference",
         ),
         db.ForeignKeyConstraint(
@@ -520,7 +535,9 @@ class SupplierConsignmentAgreement(db.Model):
         ),
         db.Index(
             "ix_consignment_agreements_company_supplier_status",
-            "company_id", "supplier_id", "status",
+            "company_id",
+            "supplier_id",
+            "status",
         ),
     )
 
@@ -549,36 +566,45 @@ class ConsignmentSettlementStatement(db.Model):
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_consignment_settlements_company_id"),
         db.UniqueConstraint(
-            "company_id", "agreement_id", "period_start", "period_end",
+            "company_id",
+            "agreement_id",
+            "period_start",
+            "period_end",
             name="uq_consignment_settlement_period",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "agreement_id"],
-            ["supplier_consignment_agreements.company_id",
-             "supplier_consignment_agreements.id"],
-            ondelete="NO ACTION", name="fk_consignment_settlements_agreement_same_company",
+            ["supplier_consignment_agreements.company_id", "supplier_consignment_agreements.id"],
+            ondelete="NO ACTION",
+            name="fk_consignment_settlements_agreement_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "created_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_consignment_settlements_creator_membership",
+            ondelete="NO ACTION",
+            name="fk_consignment_settlements_creator_membership",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "approved_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_consignment_settlements_approver_membership",
+            ondelete="NO ACTION",
+            name="fk_consignment_settlements_approver_membership",
         ),
-        CheckConstraint("status IN ('draft', 'approved')",
-                        name="consignment_settlement_status_supported"),
-        CheckConstraint("period_end >= period_start",
-                        name="consignment_settlement_period_valid"),
+        CheckConstraint(
+            "status IN ('draft', 'approved')", name="consignment_settlement_status_supported"
+        ),
+        CheckConstraint("period_end >= period_start", name="consignment_settlement_period_valid"),
         CheckConstraint(
             "(status = 'draft' AND approved_by_user_id IS NULL AND approved_at IS NULL) "
-            "OR (status = 'approved' AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)",
+            "OR (status = 'approved' AND approved_by_user_id IS NOT NULL AND approved_at IS NOT NULL)",  # noqa: E501
             name="consignment_settlement_approval_consistent",
         ),
-        db.Index("ix_consignment_settlements_company_agreement",
-                 "company_id", "agreement_id", "period_start"),
+        db.Index(
+            "ix_consignment_settlements_company_agreement",
+            "company_id",
+            "agreement_id",
+            "period_start",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -607,31 +633,38 @@ class ConsignmentSettlementLine(db.Model):
     __tablename__ = "consignment_settlement_lines"
     __table_args__ = (
         db.UniqueConstraint(
-            "company_id", "statement_id", "batch_id",
+            "company_id",
+            "statement_id",
+            "batch_id",
             name="uq_consignment_settlement_line_batch",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "statement_id"],
-            ["consignment_settlement_statements.company_id",
-             "consignment_settlement_statements.id"],
-            ondelete="NO ACTION", name="fk_consignment_settlement_lines_statement",
+            [
+                "consignment_settlement_statements.company_id",
+                "consignment_settlement_statements.id",
+            ],
+            ondelete="NO ACTION",
+            name="fk_consignment_settlement_lines_statement",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "batch_id"],
             ["stock_batches.company_id", "stock_batches.id"],
-            ondelete="NO ACTION", name="fk_consignment_settlement_lines_batch",
+            ondelete="NO ACTION",
+            name="fk_consignment_settlement_lines_batch",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "product_id"],
             ["products.company_id", "products.id"],
-            ondelete="NO ACTION", name="fk_consignment_settlement_lines_product",
+            ondelete="NO ACTION",
+            name="fk_consignment_settlement_lines_product",
         ),
-        CheckConstraint("sold_quantity >= 0 AND voided_quantity >= 0",
-                        name="consignment_settlement_quantities_nonnegative"),
-        CheckConstraint("unit_cost >= 0",
-                        name="consignment_settlement_unit_cost_nonnegative"),
-        db.Index("ix_consignment_settlement_lines_company_statement",
-                 "company_id", "statement_id"),
+        CheckConstraint(
+            "sold_quantity >= 0 AND voided_quantity >= 0",
+            name="consignment_settlement_quantities_nonnegative",
+        ),
+        CheckConstraint("unit_cost >= 0", name="consignment_settlement_unit_cost_nonnegative"),
+        db.Index("ix_consignment_settlement_lines_company_statement", "company_id", "statement_id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -655,29 +688,38 @@ class PurchaseOrder(db.Model):
         db.UniqueConstraint("company_id", "id", name="uq_purchase_orders_company_id"),
         db.UniqueConstraint("company_id", "order_number", name="uq_purchase_orders_number"),
         db.ForeignKeyConstraint(
-            ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_purchase_orders_supplier_same_company",
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION",
+            name="fk_purchase_orders_supplier_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "created_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_purchase_orders_creator_membership",
+            ondelete="NO ACTION",
+            name="fk_purchase_orders_creator_membership",
         ),
-        CheckConstraint("status IN ('issued', 'partially_received', 'received', 'cancelled')",
-                        name="purchase_order_status_supported"),
+        CheckConstraint(
+            "status IN ('issued', 'partially_received', 'received', 'cancelled')",
+            name="purchase_order_status_supported",
+        ),
         CheckConstraint("length(trim(order_number)) > 0", name="purchase_order_number_not_empty"),
-        CheckConstraint("length(currency) = 3 AND currency = upper(currency)",
-                        name="purchase_order_currency_iso"),
-        db.Index("ix_purchase_orders_company_supplier_status",
-                 "company_id", "supplier_id", "status"),
+        CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="purchase_order_currency_iso",
+        ),
+        db.Index(
+            "ix_purchase_orders_company_supplier_status", "company_id", "supplier_id", "status"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     supplier_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     order_number: Mapped[str] = mapped_column(String(80), nullable=False)
-    status: Mapped[str] = mapped_column(String(24), nullable=False, default="issued",
-                                        server_default="issued")
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="issued", server_default="issued"
+    )
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     notes: Mapped[str | None] = mapped_column(String(1000))
     created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
@@ -692,23 +734,28 @@ class PurchaseOrderLine(db.Model):
     __tablename__ = "purchase_order_lines"
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_purchase_order_lines_company_id"),
-        db.UniqueConstraint("company_id", "purchase_order_id", "product_id",
-                            name="uq_purchase_order_line_product"),
+        db.UniqueConstraint(
+            "company_id", "purchase_order_id", "product_id", name="uq_purchase_order_line_product"
+        ),
         db.ForeignKeyConstraint(
             ["company_id", "purchase_order_id"],
             ["purchase_orders.company_id", "purchase_orders.id"],
-            ondelete="NO ACTION", name="fk_purchase_order_lines_order_same_company",
+            ondelete="NO ACTION",
+            name="fk_purchase_order_lines_order_same_company",
         ),
         db.ForeignKeyConstraint(
-            ["company_id", "product_id"], ["products.company_id", "products.id"],
-            ondelete="NO ACTION", name="fk_purchase_order_lines_product_same_company",
+            ["company_id", "product_id"],
+            ["products.company_id", "products.id"],
+            ondelete="NO ACTION",
+            name="fk_purchase_order_lines_product_same_company",
         ),
         CheckConstraint("ordered_quantity > 0", name="purchase_order_ordered_qty_positive"),
-        CheckConstraint("received_quantity >= 0 AND received_quantity <= ordered_quantity",
-                        name="purchase_order_received_qty_in_range"),
+        CheckConstraint(
+            "received_quantity >= 0 AND received_quantity <= ordered_quantity",
+            name="purchase_order_received_qty_in_range",
+        ),
         CheckConstraint("unit_cost >= 0", name="purchase_order_unit_cost_nonnegative"),
-        db.Index("ix_purchase_order_lines_company_order",
-                 "company_id", "purchase_order_id"),
+        db.Index("ix_purchase_order_lines_company_order", "company_id", "purchase_order_id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -728,26 +775,37 @@ class PurchaseOrderReceipt(db.Model):
     __tablename__ = "purchase_order_receipts"
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_purchase_order_receipts_company_id"),
-        db.UniqueConstraint("company_id", "supplier_id", "delivery_note_reference",
-                            name="uq_purchase_receipt_delivery_note"),
+        db.UniqueConstraint(
+            "company_id",
+            "supplier_id",
+            "delivery_note_reference",
+            name="uq_purchase_receipt_delivery_note",
+        ),
         db.ForeignKeyConstraint(
             ["company_id", "purchase_order_id"],
             ["purchase_orders.company_id", "purchase_orders.id"],
-            ondelete="NO ACTION", name="fk_purchase_receipts_order_same_company",
+            ondelete="NO ACTION",
+            name="fk_purchase_receipts_order_same_company",
         ),
         db.ForeignKeyConstraint(
-            ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_purchase_receipts_supplier_same_company",
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION",
+            name="fk_purchase_receipts_supplier_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "received_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_purchase_receipts_receiver_membership",
+            ondelete="NO ACTION",
+            name="fk_purchase_receipts_receiver_membership",
         ),
-        CheckConstraint("length(trim(delivery_note_reference)) > 0",
-                        name="purchase_receipt_delivery_note_not_empty"),
-        db.Index("ix_purchase_receipts_company_order",
-                 "company_id", "purchase_order_id", "received_at"),
+        CheckConstraint(
+            "length(trim(delivery_note_reference)) > 0",
+            name="purchase_receipt_delivery_note_not_empty",
+        ),
+        db.Index(
+            "ix_purchase_receipts_company_order", "company_id", "purchase_order_id", "received_at"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -767,21 +825,29 @@ class PurchaseOrderReceiptLine(db.Model):
 
     __tablename__ = "purchase_order_receipt_lines"
     __table_args__ = (
-        db.UniqueConstraint("company_id", "receipt_id", "purchase_order_line_id",
-                            name="uq_purchase_receipt_line_order_line"),
+        db.UniqueConstraint(
+            "company_id",
+            "receipt_id",
+            "purchase_order_line_id",
+            name="uq_purchase_receipt_line_order_line",
+        ),
         db.ForeignKeyConstraint(
             ["company_id", "receipt_id"],
             ["purchase_order_receipts.company_id", "purchase_order_receipts.id"],
-            ondelete="NO ACTION", name="fk_purchase_receipt_lines_receipt_same_company",
+            ondelete="NO ACTION",
+            name="fk_purchase_receipt_lines_receipt_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "purchase_order_line_id"],
             ["purchase_order_lines.company_id", "purchase_order_lines.id"],
-            ondelete="NO ACTION", name="fk_purchase_receipt_lines_order_line_same_company",
+            ondelete="NO ACTION",
+            name="fk_purchase_receipt_lines_order_line_same_company",
         ),
         db.ForeignKeyConstraint(
-            ["company_id", "batch_id"], ["stock_batches.company_id", "stock_batches.id"],
-            ondelete="NO ACTION", name="fk_purchase_receipt_lines_batch_same_company",
+            ["company_id", "batch_id"],
+            ["stock_batches.company_id", "stock_batches.id"],
+            ondelete="NO ACTION",
+            name="fk_purchase_receipt_lines_batch_same_company",
         ),
         CheckConstraint("quantity > 0", name="purchase_receipt_line_qty_positive"),
         db.Index("ix_purchase_receipt_lines_company_receipt", "company_id", "receipt_id"),
@@ -802,11 +868,14 @@ class StockBatch(db.Model):
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_stock_batches_company_id_id"),
         db.UniqueConstraint(
-            "company_id", "product_id", "batch_code",
+            "company_id",
+            "product_id",
+            "batch_code",
             name="uq_stock_batches_company_product_code",
         ),
         db.UniqueConstraint(
-            "company_id", "serial_reference",
+            "company_id",
+            "serial_reference",
             name="uq_stock_batches_company_serial_reference",
         ),
         db.ForeignKeyConstraint(
@@ -866,8 +935,9 @@ class StockBatch(db.Model):
             "AND length(country_of_origin) = 2)",
             name="country_of_origin_iso_code",
         ),
-        db.Index("ix_stock_batches_company_product_expiry",
-                 "company_id", "product_id", "expiry_date"),
+        db.Index(
+            "ix_stock_batches_company_product_expiry", "company_id", "product_id", "expiry_date"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -884,8 +954,10 @@ class StockBatch(db.Model):
     manufacturer_name: Mapped[str | None] = mapped_column(String(160))
     country_of_origin: Mapped[str | None] = mapped_column(String(2))
     compliance_status: Mapped[str] = mapped_column(
-        String(24), nullable=False, default="pending_verification",
-        server_default="pending_verification"
+        String(24),
+        nullable=False,
+        default="pending_verification",
+        server_default="pending_verification",
     )
     received_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     qr_code: Mapped[str | None] = mapped_column(String(500))
@@ -984,8 +1056,9 @@ class StockMovement(db.Model):
         ),
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("length(trim(reason)) > 0", name="reason_not_empty"),
-        db.Index("ix_stock_movements_company_product_time",
-                 "company_id", "product_id", "created_at"),
+        db.Index(
+            "ix_stock_movements_company_product_time", "company_id", "product_id", "created_at"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -1089,18 +1162,22 @@ class DiscountApprovalRequest(db.Model):
     __tablename__ = "discount_approval_requests"
     __table_args__ = (
         db.ForeignKeyConstraint(
-            ["company_id", "sale_id"], ["sales.company_id", "sales.id"],
-            ondelete="CASCADE", name="fk_discount_approval_sale_same_company",
+            ["company_id", "sale_id"],
+            ["sales.company_id", "sales.id"],
+            ondelete="CASCADE",
+            name="fk_discount_approval_sale_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "requested_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_discount_approval_requester_membership",
+            ondelete="NO ACTION",
+            name="fk_discount_approval_requester_membership",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "approver_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_discount_approval_approver_membership",
+            ondelete="NO ACTION",
+            name="fk_discount_approval_approver_membership",
         ),
         CheckConstraint(
             "status IN ('pending', 'approved', 'rejected', 'superseded')",
@@ -1117,7 +1194,8 @@ class DiscountApprovalRequest(db.Model):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     company_id: Mapped[UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="CASCADE"),
+        Uuid(as_uuid=True),
+        ForeignKey("companies.id", ondelete="CASCADE"),
         nullable=False,
     )
     sale_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
@@ -1159,7 +1237,9 @@ class AppNotification(db.Model):
             name="fk_app_notifications_batch_same_company",
         ),
         db.UniqueConstraint(
-            "company_id", "recipient_user_id", "dedupe_key",
+            "company_id",
+            "recipient_user_id",
+            "dedupe_key",
             name="uq_app_notifications_recipient_dedupe",
         ),
         CheckConstraint(
@@ -1172,7 +1252,10 @@ class AppNotification(db.Model):
         CheckConstraint("length(trim(message)) > 0", name="message_not_empty"),
         db.Index(
             "ix_app_notifications_recipient_unread",
-            "company_id", "recipient_user_id", "read_at", "created_at",
+            "company_id",
+            "recipient_user_id",
+            "read_at",
+            "created_at",
         ),
     )
 
@@ -1284,7 +1367,7 @@ class Supplier(db.Model):
     company_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("companies.id", ondelete="CASCADE", name="fk_suppliers_company"),
-        nullable=False
+        nullable=False,
     )
     legal_name: Mapped[str] = mapped_column(String(180), nullable=False)
     registration_number: Mapped[str | None] = mapped_column(String(120))
@@ -1323,35 +1406,45 @@ class SupplierInvoice(db.Model):
     __tablename__ = "supplier_invoices"
     __table_args__ = (
         db.UniqueConstraint(
-            "company_id", "supplier_id", "invoice_reference",
+            "company_id",
+            "supplier_id",
+            "invoice_reference",
             name="uq_supplier_invoice_reference",
         ),
         db.UniqueConstraint("company_id", "id", name="uq_supplier_invoices_company_id"),
         db.ForeignKeyConstraint(
             ["company_id", "purchase_order_id"],
             ["purchase_orders.company_id", "purchase_orders.id"],
-            ondelete="NO ACTION", name="fk_supplier_invoices_order_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_invoices_order_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "supplier_id"],
             ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_supplier_invoices_supplier_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_invoices_supplier_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "created_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_supplier_invoices_creator_membership",
+            ondelete="NO ACTION",
+            name="fk_supplier_invoices_creator_membership",
         ),
         CheckConstraint(
             "match_status IN ('matched', 'pending_receipt', 'disputed')",
             name="supplier_invoice_match_status_supported",
         ),
-        CheckConstraint("length(trim(invoice_reference)) > 0",
-                        name="supplier_invoice_reference_not_empty"),
-        CheckConstraint("length(currency) = 3 AND currency = upper(currency)",
-                        name="supplier_invoice_currency_iso"),
-        CheckConstraint("subtotal >= 0 AND tax_amount >= 0 AND total_amount >= 0",
-                        name="supplier_invoice_amounts_nonnegative"),
+        CheckConstraint(
+            "length(trim(invoice_reference)) > 0", name="supplier_invoice_reference_not_empty"
+        ),
+        CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="supplier_invoice_currency_iso",
+        ),
+        CheckConstraint(
+            "subtotal >= 0 AND tax_amount >= 0 AND total_amount >= 0",
+            name="supplier_invoice_amounts_nonnegative",
+        ),
         db.Index("ix_supplier_invoices_company_order", "company_id", "purchase_order_id"),
     )
 
@@ -1379,22 +1472,27 @@ class SupplierInvoiceLine(db.Model):
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_supplier_invoice_lines_company_id"),
         db.UniqueConstraint(
-            "company_id", "invoice_id", "purchase_order_line_id",
+            "company_id",
+            "invoice_id",
+            "purchase_order_line_id",
             name="uq_supplier_invoice_line_order_line",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "invoice_id"],
             ["supplier_invoices.company_id", "supplier_invoices.id"],
-            ondelete="NO ACTION", name="fk_supplier_invoice_lines_invoice_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_invoice_lines_invoice_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "purchase_order_line_id"],
             ["purchase_order_lines.company_id", "purchase_order_lines.id"],
-            ondelete="NO ACTION", name="fk_supplier_invoice_lines_order_line_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_invoice_lines_order_line_same_company",
         ),
         CheckConstraint("quantity > 0", name="supplier_invoice_line_quantity_positive"),
-        CheckConstraint("unit_price >= 0 AND line_total >= 0",
-                        name="supplier_invoice_line_amounts_nonnegative"),
+        CheckConstraint(
+            "unit_price >= 0 AND line_total >= 0", name="supplier_invoice_line_amounts_nonnegative"
+        ),
         db.Index("ix_supplier_invoice_lines_company_invoice", "company_id", "invoice_id"),
     )
 
@@ -1413,35 +1511,45 @@ class SupplierCreditNote(db.Model):
     __tablename__ = "supplier_credit_notes"
     __table_args__ = (
         db.UniqueConstraint(
-            "company_id", "supplier_id", "credit_reference",
+            "company_id",
+            "supplier_id",
+            "credit_reference",
             name="uq_supplier_credit_note_reference",
         ),
         db.UniqueConstraint("company_id", "id", name="uq_supplier_credit_notes_company_id"),
         db.ForeignKeyConstraint(
             ["company_id", "invoice_id"],
             ["supplier_invoices.company_id", "supplier_invoices.id"],
-            ondelete="NO ACTION", name="fk_supplier_credit_notes_invoice_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_credit_notes_invoice_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "supplier_id"],
             ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_supplier_credit_notes_supplier_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_credit_notes_supplier_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "created_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_supplier_credit_notes_creator_membership",
+            ondelete="NO ACTION",
+            name="fk_supplier_credit_notes_creator_membership",
         ),
         CheckConstraint(
             "reason IN ('return', 'shortage', 'pricing_adjustment', 'other')",
             name="supplier_credit_note_reason_supported",
         ),
-        CheckConstraint("length(trim(credit_reference)) > 0",
-                        name="supplier_credit_note_reference_not_empty"),
-        CheckConstraint("length(currency) = 3 AND currency = upper(currency)",
-                        name="supplier_credit_note_currency_iso"),
-        CheckConstraint("subtotal > 0 AND tax_amount >= 0 AND total_amount > 0",
-                        name="supplier_credit_note_amounts_positive"),
+        CheckConstraint(
+            "length(trim(credit_reference)) > 0", name="supplier_credit_note_reference_not_empty"
+        ),
+        CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="supplier_credit_note_currency_iso",
+        ),
+        CheckConstraint(
+            "subtotal > 0 AND tax_amount >= 0 AND total_amount > 0",
+            name="supplier_credit_note_amounts_positive",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -1466,27 +1574,28 @@ class SupplierCreditNoteLine(db.Model):
 
     __tablename__ = "supplier_credit_note_lines"
     __table_args__ = (
-        db.UniqueConstraint("company_id", "id",
-                            name="uq_supplier_credit_note_lines_company_id"),
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_credit_note_lines_company_id"),
         db.UniqueConstraint(
-            "company_id", "credit_note_id", "invoice_line_id",
+            "company_id",
+            "credit_note_id",
+            "invoice_line_id",
             name="uq_supplier_credit_note_invoice_line",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "credit_note_id"],
             ["supplier_credit_notes.company_id", "supplier_credit_notes.id"],
-            ondelete="NO ACTION", name="fk_supplier_credit_note_lines_note_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_credit_note_lines_note_same_company",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "invoice_line_id"],
             ["supplier_invoice_lines.company_id", "supplier_invoice_lines.id"],
-            ondelete="NO ACTION", name="fk_supplier_credit_note_lines_invoice_line_same_company",
+            ondelete="NO ACTION",
+            name="fk_supplier_credit_note_lines_invoice_line_same_company",
         ),
         CheckConstraint("quantity >= 0", name="supplier_credit_note_line_quantity_nonnegative"),
-        CheckConstraint("credit_amount > 0",
-                        name="supplier_credit_note_line_amount_positive"),
-        db.Index("ix_supplier_credit_note_lines_company_note",
-                 "company_id", "credit_note_id"),
+        CheckConstraint("credit_amount > 0", name="supplier_credit_note_line_amount_positive"),
+        db.Index("ix_supplier_credit_note_lines_company_note", "company_id", "credit_note_id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -1504,34 +1613,48 @@ class ConsignmentSupplierPayment(db.Model):
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_consignment_supplier_payments_company_id"),
         db.UniqueConstraint(
-            "company_id", "supplier_id", "payment_reference",
+            "company_id",
+            "supplier_id",
+            "payment_reference",
             name="uq_consignment_supplier_payment_reference",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "agreement_id"],
             ["supplier_consignment_agreements.company_id", "supplier_consignment_agreements.id"],
-            ondelete="NO ACTION", name="fk_consignment_supplier_payments_agreement",
+            ondelete="NO ACTION",
+            name="fk_consignment_supplier_payments_agreement",
         ),
         db.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
         db.ForeignKeyConstraint(
             ["company_id", "supplier_id"],
             ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_consignment_supplier_payments_supplier",
+            ondelete="NO ACTION",
+            name="fk_consignment_supplier_payments_supplier",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "created_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_consignment_supplier_payments_creator",
+            ondelete="NO ACTION",
+            name="fk_consignment_supplier_payments_creator",
         ),
         CheckConstraint("amount > 0", name="consignment_supplier_payment_amount_positive"),
-        CheckConstraint("length(trim(payment_reference)) > 0",
-                        name="consignment_supplier_payment_reference_not_empty"),
-        CheckConstraint("length(currency) = 3 AND currency = upper(currency)",
-                        name="consignment_supplier_payment_currency_iso"),
-        CheckConstraint("length(trim(payment_method)) > 0",
-                        name="consignment_supplier_payment_method_not_empty"),
-        db.Index("ix_consignment_supplier_payments_company_agreement_date",
-                 "company_id", "agreement_id", "payment_date"),
+        CheckConstraint(
+            "length(trim(payment_reference)) > 0",
+            name="consignment_supplier_payment_reference_not_empty",
+        ),
+        CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="consignment_supplier_payment_currency_iso",
+        ),
+        CheckConstraint(
+            "length(trim(payment_method)) > 0", name="consignment_supplier_payment_method_not_empty"
+        ),
+        db.Index(
+            "ix_consignment_supplier_payments_company_agreement_date",
+            "company_id",
+            "agreement_id",
+            "payment_date",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -1556,25 +1679,35 @@ class ConsignmentSupplierPaymentAllocation(db.Model):
 
     __tablename__ = "consignment_supplier_payment_allocations"
     __table_args__ = (
-        db.UniqueConstraint("company_id", "id", name="uq_consignment_supplier_payment_allocations_company_id"),
         db.UniqueConstraint(
-            "company_id", "payment_id", "statement_id",
+            "company_id", "id", name="uq_consignment_supplier_payment_allocations_company_id"
+        ),
+        db.UniqueConstraint(
+            "company_id",
+            "payment_id",
+            "statement_id",
             name="uq_consignment_payment_allocation_statement",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "payment_id"],
             ["consignment_supplier_payments.company_id", "consignment_supplier_payments.id"],
-            ondelete="NO ACTION", name="fk_consignment_payment_allocations_payment",
+            ondelete="NO ACTION",
+            name="fk_consignment_payment_allocations_payment",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "statement_id"],
-            ["consignment_settlement_statements.company_id", "consignment_settlement_statements.id"],
-            ondelete="NO ACTION", name="fk_consignment_payment_allocations_statement",
+            [
+                "consignment_settlement_statements.company_id",
+                "consignment_settlement_statements.id",
+            ],
+            ondelete="NO ACTION",
+            name="fk_consignment_payment_allocations_statement",
         ),
         db.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
         CheckConstraint("amount > 0", name="consignment_payment_allocation_positive"),
-        db.Index("ix_consignment_payment_allocations_company_statement",
-                 "company_id", "statement_id"),
+        db.Index(
+            "ix_consignment_payment_allocations_company_statement", "company_id", "statement_id"
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -1589,28 +1722,46 @@ class ConsignmentSupplierPaymentAllocation(db.Model):
 
 class SupplierBeneficiary(db.Model):
     """Company-owned supplier bank or mobile-money destination; sensitive data is not stored."""
+
     __tablename__ = "supplier_beneficiaries"
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_supplier_beneficiaries_company_id"),
         db.ForeignKeyConstraint(
-            ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_supplier_beneficiaries_supplier",
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_beneficiaries_supplier",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "created_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_supplier_beneficiaries_creator",
+            ondelete="NO ACTION",
+            name="fk_supplier_beneficiaries_creator",
         ),
         db.ForeignKeyConstraint(
             ["company_id", "verified_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_supplier_beneficiaries_verifier",
+            ondelete="NO ACTION",
+            name="fk_supplier_beneficiaries_verifier",
         ),
-        CheckConstraint("channel IN ('bank_transfer', 'mobile_money')", name="supplier_beneficiary_channel"),
-        CheckConstraint("status IN ('pending_verification', 'verified', 'inactive')", name="supplier_beneficiary_status"),
-        CheckConstraint("verified_by_user_id IS NULL OR verified_by_user_id <> created_by_user_id", name="supplier_beneficiary_no_self_verify"),
-        CheckConstraint("length(trim(provider_name)) > 0 AND length(trim(beneficiary_name)) > 0", name="supplier_beneficiary_names"),
-        CheckConstraint("length(trim(destination_masked)) > 0", name="supplier_beneficiary_masked_destination"),
+        CheckConstraint(
+            "channel IN ('bank_transfer', 'mobile_money')", name="supplier_beneficiary_channel"
+        ),
+        CheckConstraint(
+            "status IN ('pending_verification', 'verified', 'inactive')",
+            name="supplier_beneficiary_status",
+        ),
+        CheckConstraint(
+            "verified_by_user_id IS NULL OR verified_by_user_id <> created_by_user_id",
+            name="supplier_beneficiary_no_self_verify",
+        ),
+        CheckConstraint(
+            "length(trim(provider_name)) > 0 AND length(trim(beneficiary_name)) > 0",
+            name="supplier_beneficiary_names",
+        ),
+        CheckConstraint(
+            "length(trim(destination_masked)) > 0", name="supplier_beneficiary_masked_destination"
+        ),
         db.Index("ix_supplier_beneficiaries_company_supplier", "company_id", "supplier_id"),
     )
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -1621,42 +1772,73 @@ class SupplierBeneficiary(db.Model):
     beneficiary_name: Mapped[str] = mapped_column(String(160), nullable=False)
     destination_masked: Mapped[str] = mapped_column(String(160), nullable=False)
     destination_token: Mapped[str | None] = mapped_column(String(255))
-    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="TZS", server_default="TZS")
-    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending_verification", server_default="pending_verification")
+    currency: Mapped[str] = mapped_column(
+        String(3), nullable=False, default="TZS", server_default="TZS"
+    )
+    status: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="pending_verification",
+        server_default="pending_verification",
+    )
     created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     verified_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class SupplierPayoutInstruction(db.Model):
     """Maker-checker payout request; simulation is explicitly not a real transfer."""
+
     __tablename__ = "supplier_payout_instructions"
     __table_args__ = (
         db.UniqueConstraint("company_id", "id", name="uq_supplier_payouts_company_id"),
         db.UniqueConstraint("company_id", "idempotency_key", name="uq_supplier_payout_idempotency"),
         db.ForeignKeyConstraint(
-            ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_supplier_payouts_supplier",
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payouts_supplier",
         ),
         db.ForeignKeyConstraint(
-            ["company_id", "beneficiary_id"], ["supplier_beneficiaries.company_id", "supplier_beneficiaries.id"],
-            ondelete="NO ACTION", name="fk_supplier_payouts_beneficiary",
+            ["company_id", "beneficiary_id"],
+            ["supplier_beneficiaries.company_id", "supplier_beneficiaries.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payouts_beneficiary",
         ),
         db.ForeignKeyConstraint(
-            ["company_id", "created_by_user_id"], ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_supplier_payouts_creator",
+            ["company_id", "created_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payouts_creator",
         ),
         db.ForeignKeyConstraint(
-            ["company_id", "approved_by_user_id"], ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_supplier_payouts_approver",
+            ["company_id", "approved_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payouts_approver",
         ),
         CheckConstraint("amount > 0", name="supplier_payout_amount_positive"),
-        CheckConstraint("status IN ('pending_approval', 'approved', 'simulated_success', 'cancelled')", name="supplier_payout_status"),
-        CheckConstraint("currency = upper(currency) AND length(currency) = 3", name="supplier_payout_currency"),
-        CheckConstraint("approved_by_user_id IS NULL OR approved_by_user_id <> created_by_user_id", name="supplier_payout_no_self_approval"),
-        CheckConstraint("(status IN ('pending_approval', 'cancelled') AND approved_by_user_id IS NULL) OR (status IN ('approved', 'simulated_success') AND approved_by_user_id IS NOT NULL)", name="supplier_payout_approval_consistent"),
-        db.Index("ix_supplier_payouts_company_supplier_date", "company_id", "supplier_id", "created_at"),
+        CheckConstraint(
+            "status IN ('pending_approval', 'approved', 'simulated_success', 'cancelled')",
+            name="supplier_payout_status",
+        ),
+        CheckConstraint(
+            "currency = upper(currency) AND length(currency) = 3", name="supplier_payout_currency"
+        ),
+        CheckConstraint(
+            "approved_by_user_id IS NULL OR approved_by_user_id <> created_by_user_id",
+            name="supplier_payout_no_self_approval",
+        ),
+        CheckConstraint(
+            "(status IN ('pending_approval', 'cancelled') AND approved_by_user_id IS NULL) OR (status IN ('approved', 'simulated_success') AND approved_by_user_id IS NOT NULL)",  # noqa: E501
+            name="supplier_payout_approval_consistent",
+        ),
+        db.Index(
+            "ix_supplier_payouts_company_supplier_date", "company_id", "supplier_id", "created_at"
+        ),
     )
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
@@ -1666,10 +1848,193 @@ class SupplierPayoutInstruction(db.Model):
     currency: Mapped[str] = mapped_column(String(3), nullable=False)
     purpose_reference: Mapped[str] = mapped_column(String(160), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(120), nullable=False)
-    status: Mapped[str] = mapped_column(String(24), nullable=False, default="pending_approval", server_default="pending_approval")
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending_approval", server_default="pending_approval"
+    )
     created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     approved_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     provider_transaction_id: Mapped[str | None] = mapped_column(String(160))
     simulated: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="false")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class SupplierPayment(db.Model):
+    """Record an actual supplier payment entered by an authorised company user."""
+
+    __tablename__ = "supplier_payments"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_payments_company_id"),
+        db.UniqueConstraint(
+            "company_id",
+            "supplier_id",
+            "payment_reference",
+            name="uq_supplier_payment_reference",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payments_supplier_same_company",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "created_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payments_creator_membership",
+        ),
+        CheckConstraint("amount > 0", name="supplier_payment_amount_positive"),
+        CheckConstraint(
+            "length(trim(payment_reference)) > 0", name="supplier_payment_reference_not_empty"
+        ),
+        CheckConstraint(
+            "length(trim(payment_method)) > 0", name="supplier_payment_method_not_empty"
+        ),
+        CheckConstraint(
+            "currency = upper(currency) AND length(currency) = 3",
+            name="supplier_payment_currency_iso",
+        ),
+        db.Index(
+            "ix_supplier_payments_company_supplier_date",
+            "company_id",
+            "supplier_id",
+            "payment_date",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    supplier_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payment_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    payment_date: Mapped[date] = mapped_column(Date, nullable=False)
+    payment_method: Mapped[str] = mapped_column(String(40), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    evidence_reference: Mapped[str | None] = mapped_column(String(500))
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class SupplierPaymentAllocation(db.Model):
+    """Immutable allocation to exactly one invoice or consignment statement."""
+
+    __tablename__ = "supplier_payment_allocations"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_payment_allocations_company_id"),
+        db.UniqueConstraint(
+            "company_id",
+            "payment_id",
+            "invoice_id",
+            name="uq_supplier_payment_allocation_invoice",
+        ),
+        db.UniqueConstraint(
+            "company_id",
+            "payment_id",
+            "statement_id",
+            name="uq_supplier_payment_allocation_statement",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "payment_id"],
+            ["supplier_payments.company_id", "supplier_payments.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payment_allocations_payment",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "invoice_id"],
+            ["supplier_invoices.company_id", "supplier_invoices.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payment_allocations_invoice",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "statement_id"],
+            [
+                "consignment_settlement_statements.company_id",
+                "consignment_settlement_statements.id",
+            ],
+            ondelete="NO ACTION",
+            name="fk_supplier_payment_allocations_statement",
+        ),
+        CheckConstraint("amount > 0", name="supplier_payment_allocation_positive"),
+        CheckConstraint(
+            "(invoice_id IS NOT NULL AND statement_id IS NULL) OR "
+            "(invoice_id IS NULL AND statement_id IS NOT NULL)",
+            name="supplier_payment_allocation_one_source",
+        ),
+        db.Index("ix_supplier_payment_allocations_company_invoice", "company_id", "invoice_id"),
+        db.Index("ix_supplier_payment_allocations_company_statement", "company_id", "statement_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payment_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    statement_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class SupplierPayoutAllocation(db.Model):
+    """Temporary reservation of a payable source for a pending payout instruction."""
+
+    __tablename__ = "supplier_payout_allocations"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_payout_allocations_company_id"),
+        db.UniqueConstraint(
+            "company_id",
+            "payout_id",
+            "invoice_id",
+            name="uq_supplier_payout_allocation_invoice",
+        ),
+        db.UniqueConstraint(
+            "company_id",
+            "payout_id",
+            "statement_id",
+            name="uq_supplier_payout_allocation_statement",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "payout_id"],
+            ["supplier_payout_instructions.company_id", "supplier_payout_instructions.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payout_allocations_payout",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "invoice_id"],
+            ["supplier_invoices.company_id", "supplier_invoices.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_payout_allocations_invoice",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "statement_id"],
+            [
+                "consignment_settlement_statements.company_id",
+                "consignment_settlement_statements.id",
+            ],
+            ondelete="NO ACTION",
+            name="fk_supplier_payout_allocations_statement",
+        ),
+        CheckConstraint("amount > 0", name="supplier_payout_allocation_positive"),
+        CheckConstraint(
+            "(invoice_id IS NOT NULL AND statement_id IS NULL) OR "
+            "(invoice_id IS NULL AND statement_id IS NOT NULL)",
+            name="supplier_payout_allocation_one_source",
+        ),
+        db.Index("ix_supplier_payout_allocations_company_invoice", "company_id", "invoice_id"),
+        db.Index("ix_supplier_payout_allocations_company_statement", "company_id", "statement_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    payout_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    invoice_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    statement_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    amount: Mapped[Decimal] = mapped_column(db.Numeric(14, 2), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

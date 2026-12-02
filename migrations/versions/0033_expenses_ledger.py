@@ -53,8 +53,10 @@ def upgrade():
         sa.Column("voided_by_user_id", sa.Uuid(), nullable=True),
         sa.Column("voided_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True),
-            server_default=sa.func.now(), nullable=False,
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
         ),
         sa.CheckConstraint("amount > 0", name="expense_amount_positive"),
         sa.CheckConstraint("length(trim(description)) > 0", name="expense_description_not_empty"),

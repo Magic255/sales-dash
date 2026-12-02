@@ -39,7 +39,8 @@ def upgrade():
     )
     op.drop_constraint("compliance_status_supported", "stock_batches", type_="check")
     op.alter_column(
-        "stock_batches", "compliance_status",
+        "stock_batches",
+        "compliance_status",
         existing_type=sa.String(length=24),
         server_default="pending_verification",
     )
@@ -140,9 +141,7 @@ def downgrade():
         "REVOKE UPDATE (legal_requirement, requirement_source_url, requirement_reference) "
         "ON category_compliance_policies FROM sales_dash_app"
     )
-    op.drop_constraint(
-        "requirement_source_https", "category_compliance_policies", type_="check"
-    )
+    op.drop_constraint("requirement_source_https", "category_compliance_policies", type_="check")
     op.drop_constraint(
         "legal_requirement_no_exception", "category_compliance_policies", type_="check"
     )
@@ -151,7 +150,8 @@ def downgrade():
     op.drop_column("category_compliance_policies", "legal_requirement")
     op.drop_constraint("compliance_status_supported", "stock_batches", type_="check")
     op.alter_column(
-        "stock_batches", "compliance_status",
+        "stock_batches",
+        "compliance_status",
         existing_type=sa.String(length=24),
         server_default="approved",
     )

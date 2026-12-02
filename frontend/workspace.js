@@ -1965,6 +1965,7 @@ async function loadSuppliers() {
       row.append(actions); body.append(row);
     }
     fillSupplierSelect(document.querySelector("#supplier-document-owner")); fillSupplierSelect(document.querySelector("#po-supplier"));
+    fillApprovedSupplierPaymentSelect();
   } catch(error){message.textContent=error.message;emptyRow(body,6,"Supplier data could not be loaded.");}
 }
 async function loadSupplierDocuments(id) {
@@ -2033,10 +2034,10 @@ document.querySelector("#purchase-receipt-form").addEventListener("submit",async
   catch(error){document.querySelector("#receipt-message").textContent=error.message;}finally{button.disabled=false;}
 });
 document.querySelector("#suppliers-tab").addEventListener("click",loadSuppliers);
-document.querySelector("#purchasing-tab").addEventListener("click",async()=>{await loadSuppliers();await loadPurchaseOrders();});
+document.querySelector("#purchasing-tab").addEventListener("click",async()=>{await loadSuppliers();await loadPurchaseOrders();await loadSupplierPaymentWorkspace();});
 document.addEventListener("salesdash:company-selected",()=>{
   const allowed=["admin","manager"].includes(workspaceRole);document.querySelector("#suppliers-tab").hidden=!allowed;document.querySelector("#purchasing-tab").hidden=!allowed;document.querySelector("#expenses-tab").hidden=!allowed;
-  supplierRecords=[];purchaseOrderRecords=[];
+  supplierRecords=[];purchaseOrderRecords=[];supplierPaymentObligations=null;
 });
 
 async function loadExpenses() {
@@ -2091,3 +2092,606 @@ document.querySelector("#expense-form").addEventListener("submit",async(event)=>
 });
 document.querySelector("#expenses-refresh").addEventListener("click",loadExpenses);
 document.querySelector("#expenses-tab").addEventListener("click",loadExpenses);
+
+
+let supplierPaymentObligations = null;
+function fillApprovedSupplierPaymentSelect() {
+  const select = document.querySelector("#supplier-payment-supplier");
+  if (!select) return;
+  const previous = select.value;
+  select.replaceChildren(new Option("Choose approved supplier", ""));
+  for (const item of supplierRecords.filter((supplier) => supplier.status === "approved")) {
+    select.add(new Option(item.legal_name, item.id));
+  }
+  if (supplierRecords.some((item) => item.id === previous && item.status === "approved")) {
+    select.value = previous;
+  }
+}
+function renderSupplierPaymentObligations() {
+  const body = document.querySelector("#supplier-payment-obligation-rows");
+  const currency = document.querySelector("#supplier-payment-currency").value;
+  body.replaceChildren();
+  if (!supplierPaymentObligations || !currency) {
+    emptyRow(body, 4, "Choose a supplier and currency to view payable sources.");
+    updateSupplierPaymentTotal();
+    return;
+  }
+  const invoices = (supplierPaymentObligations.items.supplier_invoices || []).map((item) => ({
+    source_type: "invoice", source_id: item.invoice_id,
+    label: "Invoice · " + item.invoice_reference,
+    currency: item.currency, outstanding: item.available_to_pay ?? item.outstanding,
+  }));
+  const statements = (supplierPaymentObligations.items.consignment_statements || []).map((item) => ({
+    source_type: "statement", source_id: item.statement_id,
+    label: "Consignment · " + item.period_start + " – " + item.period_end,
+    currency: item.currency, outstanding: item.available_to_pay ?? item.outstanding,
+  }));
+  const openItems = [...invoices, ...statements].filter(
+    (item) => item.currency === currency && Number(item.outstanding) > 0
+  );
+  if (!openItems.length) {
+    emptyRow(body, 4, "No outstanding payable sources in " + currency + ".");
+    updateSupplierPaymentTotal();
+    return;
+  }
+  for (const item of openItems) {
+    const row = document.createElement("tr");
+    textCell(row, item.label);
+    textCell(row, item.currency);
+    textCell(row, amount(item.currency, item.outstanding));
+    const cell = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.max = item.outstanding;
+    input.step = "0.01";
+    input.value = "0.00";
+    input.inputMode = "decimal";
+    input.setAttribute("aria-label", "Allocate to " + item.label);
+    input.dataset.sourceType = item.source_type;
+    input.dataset.sourceId = item.source_id;
+    input.className = "supplier-payment-allocation";
+    input.addEventListener("input", updateSupplierPaymentTotal);
+    cell.append(input);
+    row.append(cell);
+    body.append(row);
+  }
+  updateSupplierPaymentTotal();
+}
+function updateSupplierPaymentTotal() {
+  const inputs = Array.from(document.querySelectorAll(".supplier-payment-allocation"));
+  const total = inputs.reduce((sum, input) => sum + (Number(input.value) || 0), 0);
+  document.querySelector("#supplier-payment-amount").value = total.toFixed(2);
+}
+async function loadSupplierPaymentObligations() {
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const currencySelect = document.querySelector("#supplier-payment-currency");
+  const body = document.querySelector("#supplier-payment-obligation-rows");
+  if (!supplierId) {
+    supplierPaymentObligations = null;
+    currencySelect.replaceChildren(new Option("Choose supplier first", ""));
+    emptyRow(body, 4, "Choose a supplier and load balances.");
+    return;
+  }
+  const data = await workspaceRequest(
+    "/api/suppliers/" + encodeURIComponent(supplierId) + "/obligations"
+  );
+  supplierPaymentObligations = data;
+  const overpaidInvoices = (data.items.supplier_invoices || []).filter(
+    (item) => item.payment_status === "overpaid" && Number(item.overpayment_amount) > 0
+  );
+  const overpaidStatements = (data.items.consignment_statements || []).filter(
+    (item) => item.payment_status === "overpaid" && Number(item.overpayment_amount) > 0
+  );
+  const warnings = [
+    ...overpaidInvoices.map((item) => item.invoice_reference + " is overpaid by " + amount(item.currency, item.overpayment_amount)),
+    ...overpaidStatements.map((item) => "Consignment statement " + item.period_start + " is overpaid by " + amount(item.currency, item.overpayment_amount)),
+  ];
+  for (const credit of data.unapplied_consignment_credits || []) {
+    warnings.push("Unapplied consignment credit: " + amount(credit.currency, credit.amount));
+  }
+  document.querySelector("#supplier-payment-message").textContent = warnings.length
+    ? "Review required: " + warnings.join("; ") + "."
+    : "";
+  const currencies = Object.keys(data.totals_by_currency || {});
+  currencySelect.replaceChildren(new Option("Choose currency", ""));
+  for (const code of currencies) currencySelect.add(new Option(code, code));
+  if (currencies.length === 1) currencySelect.value = currencies[0];
+  renderSupplierPaymentObligations();
+}
+async function loadSupplierPaymentRecords() {
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const body = document.querySelector("#supplier-payment-rows");
+  body.replaceChildren();
+  if (!supplierId) return emptyRow(body, 5, "Choose a supplier to view payments.");
+  const data = await workspaceRequest(
+    "/api/suppliers/" + encodeURIComponent(supplierId) + "/payments"
+  );
+  if (!data.items.length) return emptyRow(body, 5, "No completed supplier payments recorded.");
+  for (const item of data.items) {
+    const row = document.createElement("tr");
+    textCell(row, item.payment_date);
+    textCell(row, item.payment_reference);
+    textCell(row, amount(item.currency, item.amount));
+    textCell(row, item.payment_method.replaceAll("_", " "));
+    textCell(row, String(item.allocations.length));
+    body.append(row);
+  }
+}
+async function loadSupplierPaymentWorkspace() {
+  const message = document.querySelector("#supplier-payment-message");
+  message.textContent = "";
+  try {
+    await loadSupplierPaymentObligations();
+    await loadSupplierPaymentRecords();
+    await loadSupplierBeneficiaries();
+    await loadSupplierPayouts();
+  } catch (error) {
+    message.textContent = error.message;
+  }
+}
+document.querySelector("#supplier-payment-date").value = localDate();
+document.querySelector("#supplier-payment-supplier").addEventListener("change", loadSupplierPaymentWorkspace);
+document.querySelector("#supplier-payment-load").addEventListener("click", async () => {
+  const message = document.querySelector("#supplier-payment-message");
+  try { await loadSupplierPaymentObligations(); }
+  catch (error) { message.textContent = error.message; }
+});
+document.querySelector("#supplier-payment-currency").addEventListener("change", renderSupplierPaymentObligations);
+document.querySelector("#supplier-payments-refresh").addEventListener("click", loadSupplierPaymentWorkspace);
+document.querySelector("#supplier-payment-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  const message = document.querySelector("#supplier-payment-message");
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const currency = document.querySelector("#supplier-payment-currency").value;
+  const allocations = Array.from(document.querySelectorAll(".supplier-payment-allocation"))
+    .map((input) => ({
+      source_type: input.dataset.sourceType,
+      source_id: input.dataset.sourceId,
+      amount: input.value,
+    }))
+    .filter((item) => Number(item.amount) > 0)
+    .map((item) => item.source_type === "invoice"
+      ? { invoice_id: item.source_id, amount: item.amount }
+      : { statement_id: item.source_id, amount: item.amount });
+  const allocationInputs = Array.from(document.querySelectorAll(".supplier-payment-allocation"));
+  const total = allocations.reduce((sum, item) => sum + Number(item.amount), 0);
+  if (allocationInputs.some((input) => !input.checkValidity())) {
+    message.textContent = "Each allocation must be within the outstanding balance and use two decimal places or fewer.";
+    return;
+  }
+  if (!supplierId || !currency || !allocations.length || total <= 0) {
+    message.textContent = "Choose a supplier, currency, and at least one positive allocation.";
+    return;
+  }
+  button.disabled = true;
+  try {
+    await workspaceRequest("/api/suppliers/" + encodeURIComponent(supplierId) + "/payments", {
+      method: "POST",
+      body: JSON.stringify({
+        payment_reference: document.querySelector("#supplier-payment-reference").value,
+        payment_date: document.querySelector("#supplier-payment-date").value,
+        payment_method: document.querySelector("#supplier-payment-method").value,
+        currency,
+        amount: total.toFixed(2),
+        evidence_reference: document.querySelector("#supplier-payment-evidence").value,
+        notes: document.querySelector("#supplier-payment-notes").value,
+        allocations,
+      }),
+    });
+    document.querySelector("#supplier-payment-reference").value = "";
+    document.querySelector("#supplier-payment-evidence").value = "";
+    document.querySelector("#supplier-payment-notes").value = "";
+    await loadSupplierPaymentWorkspace();
+    message.textContent = "Completed supplier payment recorded and allocated.";
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+
+let supplierBeneficiaryRecords = [];
+let supplierPayoutRecords = [];
+let pendingSupplierPayout = null;
+
+async function loadSupplierBeneficiaries() {
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const body = document.querySelector("#supplier-beneficiary-rows");
+  const select = document.querySelector("#supplier-payout-beneficiary");
+  const message = document.querySelector("#supplier-beneficiary-message");
+  body.replaceChildren();
+  supplierBeneficiaryRecords = [];
+  select.replaceChildren(new Option("Choose verified beneficiary", ""));
+  if (!supplierId) {
+    emptyRow(body, 6, "Choose a supplier to view beneficiaries.");
+    return;
+  }
+  const data = await workspaceRequest(
+    "/api/suppliers/" + encodeURIComponent(supplierId) + "/beneficiaries"
+  );
+  const beneficiaryItems = Array.isArray(data.items) ? data.items : [];
+  // Keep only identifiers and workflow metadata in long-lived UI state. Sensitive
+  // beneficiary display fields are used only while rendering the current response.
+  supplierBeneficiaryRecords = beneficiaryItems.map((item) => ({
+    id: item.id,
+    status: item.status,
+    created_by_user_id: item.created_by_user_id,
+    currency: item.currency,
+  }));
+  const previous = select.value;
+  for (const item of beneficiaryItems.filter((entry) => entry.status === "verified")) {
+    select.add(new Option(
+      item.beneficiary_name + " · " + item.provider_name + " · " + item.currency,
+      item.id
+    ));
+  }
+  if (supplierBeneficiaryRecords.some((item) => item.id === previous && item.status === "verified")) {
+    select.value = previous;
+  }
+  if (!beneficiaryItems.length) {
+    emptyRow(body, 6, "No beneficiary profiles recorded for this supplier.");
+  }
+  for (const item of beneficiaryItems) {
+    const beneficiaryId = item.id;
+    const itemStatus = item.status;
+    const createdByUserId = item.created_by_user_id;
+    const row = document.createElement("tr");
+    textCell(row, item.beneficiary_name);
+    textCell(row, item.channel.replaceAll("_", " ") + " · " + item.provider_name);
+    textCell(row, item.destination_masked);
+    textCell(row, item.currency);
+    textCell(row, itemStatus.replaceAll("_", " "));
+    const actions = document.createElement("td");
+    if (itemStatus === "pending_verification" && createdByUserId !== workspaceUserId) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "table-action";
+      button.textContent = "Verify";
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await workspaceRequest(
+            "/api/supplier-beneficiaries/" + encodeURIComponent(beneficiaryId) + "/verify",
+            { method: "POST", body: JSON.stringify({}) }
+          );
+          await loadSupplierBeneficiaries();
+          message.textContent = "Beneficiary independently verified.";
+        } catch (error) {
+          message.textContent = error.message;
+          button.disabled = false;
+        }
+      });
+      actions.append(button);
+    } else if (itemStatus === "pending_verification") {
+      actions.textContent = "Independent verifier required";
+    } else {
+      actions.textContent = "—";
+    }
+    row.append(actions);
+    body.append(row);
+  }
+  if (!beneficiaryItems.length) {
+    message.textContent = "Add a beneficiary using a masked destination only.";
+  } else {
+    message.textContent = "Beneficiary records loaded. Only independently verified beneficiaries can be used for payout preparation.";
+  }
+  renderSupplierPayoutAllocations();
+}
+
+function selectedSupplierPayoutBeneficiary() {
+  const id = document.querySelector("#supplier-payout-beneficiary").value;
+  return supplierBeneficiaryRecords.find((item) => item.id === id && item.status === "verified") || null;
+}
+
+function renderSupplierPayoutAllocations() {
+  const body = document.querySelector("#supplier-payout-allocation-rows");
+  const beneficiary = selectedSupplierPayoutBeneficiary();
+  body.replaceChildren();
+  if (!supplierPaymentObligations || !beneficiary) {
+    emptyRow(body, 4, "Choose a supplier and verified beneficiary.");
+    updateSupplierPayoutTotal();
+    return;
+  }
+  const invoices = (supplierPaymentObligations.items.supplier_invoices || []).map((item) => ({
+    source_type: "invoice",
+    source_id: item.invoice_id,
+    label: "Invoice · " + item.invoice_reference,
+    currency: item.currency,
+    available: item.available_to_pay ?? item.outstanding,
+  }));
+  const statements = (supplierPaymentObligations.items.consignment_statements || []).map((item) => ({
+    source_type: "statement",
+    source_id: item.statement_id,
+    label: "Consignment · " + item.period_start + " – " + item.period_end,
+    currency: item.currency,
+    available: item.available_to_pay ?? item.outstanding,
+  }));
+  const payable = [...invoices, ...statements].filter(
+    (item) => item.currency === beneficiary.currency && Number(item.available) > 0
+  );
+  if (!payable.length) {
+    emptyRow(body, 4, "No available payable sources in " + beneficiary.currency + ".");
+    updateSupplierPayoutTotal();
+    return;
+  }
+  for (const item of payable) {
+    const row = document.createElement("tr");
+    textCell(row, item.label);
+    textCell(row, item.currency);
+    textCell(row, amount(item.currency, item.available));
+    const cell = document.createElement("td");
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.max = item.available;
+    input.step = "0.01";
+    input.value = "0.00";
+    input.inputMode = "decimal";
+    input.setAttribute("aria-label", "Payout allocation to " + item.label);
+    input.dataset.sourceType = item.source_type;
+    input.dataset.sourceId = item.source_id;
+    input.className = "supplier-payout-allocation";
+    input.addEventListener("input", updateSupplierPayoutTotal);
+    cell.append(input);
+    row.append(cell);
+    body.append(row);
+  }
+  updateSupplierPayoutTotal();
+}
+
+function updateSupplierPayoutTotal() {
+  const inputs = Array.from(document.querySelectorAll(".supplier-payout-allocation"));
+  const total = inputs.reduce((sum, input) => sum + (Number(input.value) || 0), 0);
+  document.querySelector("#supplier-payout-amount").value = total.toFixed(2);
+}
+
+async function loadSupplierPayouts() {
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const body = document.querySelector("#supplier-payout-rows");
+  const message = document.querySelector("#supplier-payout-message");
+  body.replaceChildren();
+  supplierPayoutRecords = [];
+  if (!supplierId) {
+    emptyRow(body, 6, "Choose a supplier to view payout instructions.");
+    return;
+  }
+  const data = await workspaceRequest(
+    "/api/suppliers/" + encodeURIComponent(supplierId) + "/payouts"
+  );
+  supplierPayoutRecords = data.items || [];
+  if (!supplierPayoutRecords.length) {
+    emptyRow(body, 6, "No payout instructions recorded.");
+    return;
+  }
+  for (const item of supplierPayoutRecords) {
+    const row = document.createElement("tr");
+    textCell(row, item.created_at ? new Date(item.created_at).toLocaleString() : "—");
+    textCell(row, item.purpose_reference);
+    textCell(row, amount(item.currency, item.amount));
+    textCell(row, item.status.replaceAll("_", " "));
+    textCell(row, item.provider_transaction_id || "—");
+    const actions = document.createElement("td");
+    if (item.status === "pending_approval" && item.created_by_user_id !== workspaceUserId) {
+      const approve = document.createElement("button");
+      approve.type = "button";
+      approve.className = "table-action";
+      approve.textContent = "Approve simulation";
+      approve.addEventListener("click", async () => {
+        approve.disabled = true;
+        try {
+          const result = await workspaceRequest(
+            "/api/supplier-payouts/" + encodeURIComponent(item.id) + "/approve-and-simulate",
+            { method: "POST", body: JSON.stringify({}) }
+          );
+          message.textContent = result.item.message || "Payout simulation completed. No funds were sent.";
+          await loadSupplierPaymentObligations();
+          await loadSupplierPayouts();
+          renderSupplierPayoutAllocations();
+        } catch (error) {
+          message.textContent = error.message;
+          approve.disabled = false;
+        }
+      });
+      actions.append(approve);
+    }
+    if (item.status === "pending_approval") {
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "table-action table-action-danger";
+      cancel.textContent = "Cancel";
+      cancel.addEventListener("click", async () => {
+        if (!window.confirm("Cancel this pending payout instruction and release its reserved balance?")) return;
+        cancel.disabled = true;
+        try {
+          await workspaceRequest(
+            "/api/supplier-payouts/" + encodeURIComponent(item.id) + "/cancel",
+            { method: "POST", body: JSON.stringify({}) }
+          );
+          message.textContent = "Pending payout cancelled; its reserved balance has been released.";
+          await loadSupplierPaymentObligations();
+          await loadSupplierPayouts();
+          renderSupplierPayoutAllocations();
+        } catch (error) {
+          message.textContent = error.message;
+          cancel.disabled = false;
+        }
+      });
+      actions.append(cancel);
+    }
+    if (!actions.childElementCount) actions.textContent = "—";
+    row.append(actions);
+    body.append(row);
+  }
+}
+
+document.querySelector("#supplier-beneficiary-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = event.currentTarget.querySelector("button");
+  const message = document.querySelector("#supplier-beneficiary-message");
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  if (!supplierId) {
+    message.textContent = "Choose an approved supplier first.";
+    return;
+  }
+  button.disabled = true;
+  try {
+    await workspaceRequest(
+      "/api/suppliers/" + encodeURIComponent(supplierId) + "/beneficiaries",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          channel: document.querySelector("#supplier-beneficiary-channel").value,
+          provider_name: document.querySelector("#supplier-beneficiary-provider").value,
+          beneficiary_name: document.querySelector("#supplier-beneficiary-name").value,
+          destination_masked: document.querySelector("#supplier-beneficiary-destination").value,
+          currency: document.querySelector("#supplier-beneficiary-currency").value.trim().toUpperCase(),
+        }),
+      }
+    );
+    document.querySelector("#supplier-beneficiary-provider").value = "";
+    document.querySelector("#supplier-beneficiary-name").value = "";
+    document.querySelector("#supplier-beneficiary-destination").value = "";
+    await loadSupplierBeneficiaries();
+    message.textContent = "Beneficiary added as pending verification. A different member must verify it.";
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#supplier-payout-beneficiary").addEventListener("change", renderSupplierPayoutAllocations);
+document.querySelector("#supplier-payout-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = form.querySelector("button");
+  const message = document.querySelector("#supplier-payout-message");
+  const supplierId = document.querySelector("#supplier-payment-supplier").value;
+  const beneficiary = selectedSupplierPayoutBeneficiary();
+  const allocationInputs = Array.from(document.querySelectorAll(".supplier-payout-allocation"));
+  const allocations = allocationInputs
+    .map((input) => ({
+      source_type: input.dataset.sourceType,
+      source_id: input.dataset.sourceId,
+      amount: input.value,
+    }))
+    .filter((item) => Number(item.amount) > 0)
+    .map((item) => item.source_type === "invoice"
+      ? { invoice_id: item.source_id, amount: item.amount }
+      : { statement_id: item.source_id, amount: item.amount });
+  const total = allocations.reduce((sum, item) => sum + Number(item.amount), 0);
+  if (!supplierId || !beneficiary || !allocations.length || total <= 0) {
+    message.textContent = "Choose a supplier, verified beneficiary, and at least one positive allocation.";
+    return;
+  }
+  if (allocationInputs.some((input) => !input.checkValidity())) {
+    message.textContent = "Each payout allocation must stay within the available payable balance.";
+    return;
+  }
+  button.disabled = true;
+  try {
+    const purposeReference = document.querySelector("#supplier-payout-purpose").value;
+    const fingerprint = JSON.stringify({
+      supplierId,
+      beneficiaryId: beneficiary.id,
+      amount: total.toFixed(2),
+      currency: beneficiary.currency,
+      purposeReference,
+      allocations,
+    });
+    const storageKey = "salesdash:supplier-payout-pending";
+    let fingerprintHash = null;
+    if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+      try {
+        const digest = await window.crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(fingerprint)
+        );
+        fingerprintHash = Array.from(new Uint8Array(digest))
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join("");
+      } catch (_error) {
+        fingerprintHash = null;
+      }
+    }
+    let pending = pendingSupplierPayout;
+    if (fingerprintHash) {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+        if (stored && stored.fingerprintHash === fingerprintHash) pending = stored;
+      } catch (_error) {
+        pending = null;
+      }
+    }
+    const idempotencyKey = pending && (
+      (fingerprintHash && pending.fingerprintHash === fingerprintHash)
+      || (!fingerprintHash && pending.fingerprint === fingerprint)
+    )
+      ? pending.key
+      : (window.crypto && typeof window.crypto.randomUUID === "function"
+        ? window.crypto.randomUUID()
+        : "ui-" + Date.now() + "-" + Math.random().toString(16).slice(2));
+    pendingSupplierPayout = fingerprintHash
+      ? {fingerprintHash, key: idempotencyKey}
+      : {fingerprint, key: idempotencyKey};
+    if (fingerprintHash) {
+      try {
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({fingerprintHash, key: idempotencyKey})
+        );
+      } catch (_error) {
+        // The in-memory retry key remains available if session storage is unavailable.
+      }
+    }
+    await workspaceRequest(
+      "/api/suppliers/" + encodeURIComponent(supplierId) + "/payouts",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          beneficiary_id: beneficiary.id,
+          amount: total.toFixed(2),
+          currency: beneficiary.currency,
+          purpose_reference: purposeReference,
+          idempotency_key: idempotencyKey,
+          allocations,
+        }),
+      }
+    );
+    document.querySelector("#supplier-payout-purpose").value = "";
+    await loadSupplierPaymentObligations();
+    await loadSupplierPayouts();
+    renderSupplierPayoutAllocations();
+    try {
+      pendingSupplierPayout = null;
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch (_error) {
+        // The request succeeded; a stale hashed retry token expires with the tab.
+      }
+    } catch (_error) {
+      // A successful response is authoritative even if session storage is unavailable.
+    }
+    message.textContent = "Payout instruction prepared and payable balances reserved. Another member must approve the simulation.";
+  } catch (error) {
+    message.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+document.querySelector("#supplier-payouts-refresh").addEventListener("click", async () => {
+  const message = document.querySelector("#supplier-payout-message");
+  try {
+    await loadSupplierPaymentObligations();
+    await loadSupplierBeneficiaries();
+    await loadSupplierPayouts();
+    message.textContent = "Beneficiaries, payout instructions, and balances refreshed.";
+  } catch (error) {
+    message.textContent = error.message;
+  }
+});

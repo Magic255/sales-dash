@@ -3,7 +3,9 @@ from decimal import Decimal
 import pytest
 
 from app.payment_providers import (
-    PayoutRequest, SimulatedPaymentProvider, get_payment_provider,
+    PayoutRequest,
+    SimulatedPaymentProvider,
+    get_payment_provider,
 )
 
 

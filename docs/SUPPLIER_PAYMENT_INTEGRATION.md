@@ -77,16 +77,87 @@ suppliers.
 - `POST /api/supplier-beneficiaries/{beneficiary_id}/verify`: independently
   verify a pending beneficiary. The creator cannot verify their own entry.
 - `POST /api/suppliers/{supplier_id}/payouts`: prepare a payout instruction
-  against a verified beneficiary. It records amount, currency, purpose
-  reference, and a company-unique idempotency key. It does not send money.
+  against a verified beneficiary and explicit invoice/statement allocations.
+  The allocation total must equal the payout amount. Pending instructions reserve
+  those payable balances to prevent a second payout or manual payment consuming
+  the same amount. It does not send money.
 - `GET /api/suppliers/{supplier_id}/payouts`: list payout instructions.
 - `POST /api/supplier-payouts/{payout_id}/approve-and-simulate`: a different
   company member must approve the instruction. The offline simulator returns a
   synthetic `SIM-...` transaction reference and sets `simulated=true`.
+  Because no funds move, this releases the reservation without reducing the
+  actual payable balance.
+- `POST /api/supplier-payouts/{payout_id}/cancel`: cancel a pending instruction
+  and release its reserved payable balance.
 
 A simulated payout is never a settled supplier invoice or consignment
 statement, and does not change a payable balance. It is deliberately not
-available as a live-transfer endpoint. The current slice does not yet allocate
-payout instructions to supplier invoices or approved consignment statements;
-that payable-source reconciliation remains a follow-up requirement before any
-real transfer can be considered.
+available as a live-transfer endpoint. The read-only `GET /api/suppliers/{supplier_id}/obligations` endpoint
+summarizes matched supplier invoices net of recorded credit notes and completed
+supplier payment allocations, plus approved consignment statements net of
+legacy and unified payment allocations. Simulated payout instructions do not
+reduce either balance. Linking a live payout provider transaction directly to
+these payable allocations remains a later integration requirement.
+
+
+## Recording completed supplier payments
+
+The application now supports a separate, manual record of payments that have
+already been made. This is an accounting record; it does not initiate a transfer
+and it must not be used to record a simulated payout as a completed payment.
+
+- `POST /api/suppliers/{supplier_id}/payments`: records a completed payment
+  with payment reference, date, method, currency, amount, and explicit
+  allocations. Each allocation targets exactly one matched supplier invoice or
+  approved positive consignment settlement statement.
+- `GET /api/suppliers/{supplier_id}/payments`: lists recorded payments and
+  their allocations.
+- `GET /api/supplier-invoices/{invoice_id}/balance`: returns invoice total,
+  credit notes, allocated payments, outstanding balance, and payment status.
+- `GET /api/suppliers/{supplier_id}/obligations`: now reports invoice and
+  consignment outstanding balances after recorded payments.
+
+The sum of allocations must equal the payment amount. Partial payments are
+supported by recording a smaller payment against the remaining balance.
+Overpayments, unmatched invoices, draft statements, cross-supplier sources,
+and currency mismatches are rejected. Negative approved consignment statements
+are credit adjustments carried forward against later positive statements in
+the same agreement and currency. Any unused credit is reported separately;
+negative statements are never recorded as cash payments. Payment records are
+immutable; corrections should be handled through a separately reviewed
+reversal/refund workflow rather than editing history. If a later invoice credit
+note or consignment credit adjustment reduces a payable below amounts already
+allocated, the balance view flags the source as overpaid for separate review.
+
+The existing consignment payment endpoint remains supported. Both its payment
+allocations and the new unified supplier payment allocations are included in
+consignment statement balances and overpayment checks. Avoid entering the same
+bank transaction through both endpoints.
+
+Payout simulations remain entirely separate from this ledger. A
+`simulated_success` payout is not proof of transfer and is never counted as a
+supplier payment or used to reduce an invoice or statement balance.
+
+
+Pending payout reservations are reported separately from actual outstanding
+balances as `reserved_for_payout` and `available_to_pay`. Manual payment
+recording and payout preparation both check the available balance after actual
+payments and active reservations. Cancellation and successful offline
+simulation release the reservation. The payment ledger still changes only when
+a completed payment is manually recorded; a simulator result is never treated
+as a payment.
+
+
+## Purchasing workspace screens
+
+The Purchasing workspace now exposes the supplier-wide beneficiary and payout
+workflow alongside the completed-payment ledger. Staff can add a masked bank
+or mobile-money destination, request independent verification, prepare payout
+instructions against available invoice or consignment balances, and review or
+cancel pending instructions. A different company member can approve an
+instruction in the offline simulator. The interface and API reject unmasked
+destination numbers; use only a display reference such as "Account ending
+1234". No full account number, wallet PIN, OTP, or provider credential is
+collected. Payout instructions are internal reservations only and are not
+sent to a bank or mobile-money network. The simulator remains non-financial
+and does not settle supplier balances.

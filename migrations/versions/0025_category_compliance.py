@@ -19,7 +19,9 @@ def upgrade():
     op.add_column(
         "products",
         sa.Column(
-            "category_key", sa.String(length=80), nullable=False,
+            "category_key",
+            sa.String(length=80),
+            nullable=False,
             server_default="general",
         ),
     )
@@ -38,9 +40,7 @@ def upgrade():
         "products",
         "category_key = lower(trim(category_key)) AND length(category_key) > 0",
     )
-    op.execute(
-        "GRANT UPDATE (category_key, market_country) ON products TO sales_dash_app"
-    )
+    op.execute("GRANT UPDATE (category_key, market_country) ON products TO sales_dash_app")
 
     op.create_table(
         "category_compliance_policies",
@@ -52,17 +52,23 @@ def upgrade():
         sa.Column("accepted_authorities", sa.JSON(), nullable=False),
         sa.Column("updated_by_user_id", sa.Uuid(), nullable=False),
         sa.Column(
-            "updated_at", sa.DateTime(timezone=True),
-            server_default=sa.func.now(), nullable=False,
+            "updated_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint(
-            "company_id", "category_key", "market_country",
+            "company_id",
+            "category_key",
+            "market_country",
             name="uq_compliance_policy_company_category_country",
         ),
         sa.ForeignKeyConstraint(
-            ["company_id"], ["companies.id"],
-            name="fk_compliance_policy_company", ondelete="CASCADE",
+            ["company_id"],
+            ["companies.id"],
+            name="fk_compliance_policy_company",
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "updated_by_user_id"],
@@ -88,19 +94,12 @@ def upgrade():
         "category_compliance_policies",
         ["company_id", "market_country"],
     )
+    op.execute("REVOKE ALL ON category_compliance_policies FROM sales_dash_app")
     op.execute(
-        "REVOKE ALL ON category_compliance_policies FROM sales_dash_app"
+        "GRANT SELECT, INSERT, UPDATE, DELETE ON category_compliance_policies TO sales_dash_app"
     )
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE, DELETE "
-        "ON category_compliance_policies TO sales_dash_app"
-    )
-    op.execute(
-        "ALTER TABLE category_compliance_policies ENABLE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "ALTER TABLE category_compliance_policies FORCE ROW LEVEL SECURITY"
-    )
+    op.execute("ALTER TABLE category_compliance_policies ENABLE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE category_compliance_policies FORCE ROW LEVEL SECURITY")
     op.execute(
         """
         CREATE POLICY category_compliance_policy_company_access
@@ -150,7 +149,8 @@ def upgrade():
 def downgrade():
     op.drop_constraint("event_type_is_supported", "audit_logs", type_="check")
     op.create_check_constraint(
-        "event_type_is_supported", "audit_logs",
+        "event_type_is_supported",
+        "audit_logs",
         "event_type IN ('login_succeeded', 'password_changed', "
         "'company_selected', 'logout', 'email_verified', 'password_reset', "
         "'company_invitation_created', 'company_invitation_accepted', "
@@ -165,32 +165,25 @@ def downgrade():
     )
     op.drop_constraint("compliance_status_supported", "stock_batches", type_="check")
     op.create_check_constraint(
-        "compliance_status_supported", "stock_batches",
-        "compliance_status IN "
-        "('approved', 'pending_verification', 'rejected', 'recalled')",
+        "compliance_status_supported",
+        "stock_batches",
+        "compliance_status IN ('approved', 'pending_verification', 'rejected', 'recalled')",
     )
     op.execute(
         "DROP POLICY IF EXISTS category_compliance_policy_company_access "
         "ON category_compliance_policies"
     )
+    op.execute("ALTER TABLE category_compliance_policies NO FORCE ROW LEVEL SECURITY")
+    op.execute("ALTER TABLE category_compliance_policies DISABLE ROW LEVEL SECURITY")
     op.execute(
-        "ALTER TABLE category_compliance_policies NO FORCE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "ALTER TABLE category_compliance_policies DISABLE ROW LEVEL SECURITY"
-    )
-    op.execute(
-        "REVOKE SELECT, INSERT, UPDATE, DELETE "
-        "ON category_compliance_policies FROM sales_dash_app"
+        "REVOKE SELECT, INSERT, UPDATE, DELETE ON category_compliance_policies FROM sales_dash_app"
     )
     op.drop_index(
         "ix_compliance_policies_company_country",
         table_name="category_compliance_policies",
     )
     op.drop_table("category_compliance_policies")
-    op.execute(
-        "REVOKE UPDATE (category_key, market_country) ON products FROM sales_dash_app"
-    )
+    op.execute("REVOKE UPDATE (category_key, market_country) ON products FROM sales_dash_app")
     op.drop_constraint("category_key_normalized", "products", type_="check")
     op.drop_constraint("market_country_iso_code", "products", type_="check")
     op.drop_column("products", "market_country")

@@ -142,18 +142,14 @@ def create_company_invitation(user):
         )
         stage = "record invitation audit event"
         set_tenant_context(db.session, actor_user_id, company_id)
-        record_audit_event(
-            db.session, actor_user_id, "company_invitation_created", company_id
-        )
+        record_audit_event(db.session, actor_user_id, "company_invitation_created", company_id)
         db.session.commit()
     except Exception as error:
         db.session.rollback()
         try:
             set_tenant_context(db.session, actor_user_id, company_id)
             db.session.execute(
-                delete(CompanyInvitation).where(
-                    CompanyInvitation.token_hash == token_hash
-                )
+                delete(CompanyInvitation).where(CompanyInvitation.token_hash == token_hash)
             )
             db.session.commit()
         except Exception:
@@ -184,9 +180,7 @@ def register_from_company_invitation():
         or not isinstance(display_name, str)
         or not 1 <= len(display_name.strip()) <= 120
     ):
-        return jsonify(
-            {"error": "Enter your name and a password of at least 12 characters."}
-        ), 400
+        return jsonify({"error": "Enter your name and a password of at least 12 characters."}), 400
 
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     now = datetime.now(timezone.utc)
@@ -194,9 +188,7 @@ def register_from_company_invitation():
         activate_app_role(db.session)
         if db.session.get_bind().dialect.name == "postgresql":
             db.session.execute(
-                text(
-                    "SELECT set_config('app.company_invitation_token_hash', :token_hash, true)"
-                ),
+                text("SELECT set_config('app.company_invitation_token_hash', :token_hash, true)"),
                 {"token_hash": token_hash},
             )
         invitation = db.session.scalar(
@@ -332,9 +324,7 @@ def accept_company_invitation(user):
         activate_app_role(db.session)
         if db.session.get_bind().dialect.name == "postgresql":
             db.session.execute(
-                text(
-                    "SELECT set_config('app.company_invitation_token_hash', :token_hash, true)"
-                ),
+                text("SELECT set_config('app.company_invitation_token_hash', :token_hash, true)"),
                 {"token_hash": token_hash},
             )
         invitation = db.session.execute(
@@ -392,7 +382,6 @@ def accept_company_invitation(user):
             "message": "Invitation accepted. You can now select the company workspace.",
         }
     )
-
 
 
 @team_bp.get("/members")
@@ -462,8 +451,7 @@ def update_company_member(user, member_user_id):
         if member.status != status:
             member.status = status
             event_type = (
-                "team_member_suspended" if status == "suspended"
-                else "team_member_reactivated"
+                "team_member_suspended" if status == "suspended" else "team_member_reactivated"
             )
     else:
         return jsonify({"error": "Provide either a role or a membership status."}), 400

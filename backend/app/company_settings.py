@@ -11,9 +11,7 @@ from .extensions import db
 from .models import Company
 from .permissions import company_permission_required
 
-company_settings_bp = Blueprint(
-    "company_settings", __name__, url_prefix="/api/company/settings"
-)
+company_settings_bp = Blueprint("company_settings", __name__, url_prefix="/api/company/settings")
 
 
 def _settings_json(company):
@@ -84,9 +82,9 @@ def update_company_settings(user):
             setattr(company, field, company_value)
     except (ValueError, TypeError):
         db.session.rollback()
-        return jsonify({
-            "error": "Use a company name and discount limits from 0 to 100 percent."
-        }), 400
+        return jsonify(
+            {"error": "Use a company name and discount limits from 0 to 100 percent."}
+        ), 400
 
     new_values = {
         "name": company.name,
@@ -97,24 +95,29 @@ def update_company_settings(user):
     if old_values != new_values:
         if old_values["name"] != new_values["name"]:
             record_audit_event(
-                db.session, user.id, "company_settings_updated", company.id,
+                db.session,
+                user.id,
+                "company_settings_updated",
+                company.id,
                 {"old": old_values["name"], "new": new_values["name"]},
             )
-        if any(old_values[key] != new_values[key] for key in (
-            "salesperson_discount_limit", "manager_discount_limit"
-        )):
+        if any(
+            old_values[key] != new_values[key]
+            for key in ("salesperson_discount_limit", "manager_discount_limit")
+        ):
             record_audit_event(
-                db.session, user.id, "discount_limits_updated", company.id,
+                db.session,
+                user.id,
+                "discount_limits_updated",
+                company.id,
                 {
                     "old": {
-                        key: old_values[key] for key in (
-                            "salesperson_discount_limit", "manager_discount_limit"
-                        )
+                        key: old_values[key]
+                        for key in ("salesperson_discount_limit", "manager_discount_limit")
                     },
                     "new": {
-                        key: new_values[key] for key in (
-                            "salesperson_discount_limit", "manager_discount_limit"
-                        )
+                        key: new_values[key]
+                        for key in ("salesperson_discount_limit", "manager_discount_limit")
                     },
                 },
             )

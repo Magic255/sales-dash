@@ -30,9 +30,7 @@ def app():
         db.session.add_all([user, allowed, denied])
         db.session.flush()
         db.session.add(
-            CompanyMembership(
-                user_id=user.id, company_id=allowed.id, role="admin", status="active"
-            )
+            CompanyMembership(user_id=user.id, company_id=allowed.id, role="admin", status="active")
         )
         db.session.commit()
         yield application
@@ -64,9 +62,7 @@ def test_login_and_company_selection(app):
     assert selected.json["selected_company"]["role"] == "admin"
 
     with app.app_context():
-        denied_company_id = str(
-            db.session.query(Company).filter_by(slug="other-company").one().id
-        )
+        denied_company_id = str(db.session.query(Company).filter_by(slug="other-company").one().id)
     denied = client.post(
         "/api/auth/company",
         json={"company_id": denied_company_id},
@@ -103,7 +99,6 @@ def test_logout_clears_authenticated_session(app):
     logout = client.post("/api/auth/logout")
     assert logout.status_code == 200
     assert client.get("/api/auth/me").json["authenticated"] is False
-
 
 
 def test_postgres_login_and_company_selection_use_restricted_role():
@@ -145,9 +140,7 @@ def test_postgres_login_and_company_selection_use_restricted_role():
         db.session.flush()
         user_id, company_id = user.id, company.id
         db.session.add(
-            CompanyMembership(
-                user_id=user_id, company_id=company_id, role="admin", status="active"
-            )
+            CompanyMembership(user_id=user_id, company_id=company_id, role="admin", status="active")
         )
         db.session.commit()
 
@@ -162,23 +155,16 @@ def test_postgres_login_and_company_selection_use_restricted_role():
         me_response = client.get("/api/auth/me")
         assert me_response.status_code == 200
         assert me_response.json["authenticated"] is True
-        assert [company["id"] for company in me_response.json["companies"]] == [
-            str(company_id)
-        ]
+        assert [company["id"] for company in me_response.json["companies"]] == [str(company_id)]
 
-        select_response = client.post(
-            "/api/auth/company", json={"company_id": str(company_id)}
-        )
+        select_response = client.post("/api/auth/company", json={"company_id": str(company_id)})
         assert select_response.status_code == 200
         assert select_response.json["selected_company"]["role"] == "admin"
     finally:
         with admin_app.app_context():
-            db.session.execute(
-                db.delete(Company).where(Company.id == company_id)
-            )
+            db.session.execute(db.delete(Company).where(Company.id == company_id))
             db.session.execute(db.delete(User).where(User.id == user_id))
             db.session.commit()
-
 
 
 def test_csrf_token_is_required_for_login():
