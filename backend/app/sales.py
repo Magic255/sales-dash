@@ -1670,9 +1670,14 @@ def create_stock_movement(user, product_id):
         on_hand, reserved, available = _stock_balance(company_id, product_id)
         result = [_stock_movement_json(movement) for movement in created]
         db.session.commit()
-    except ValueError as error:
+    except ValueError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({
+            "error": (
+                "The stock movement could not be recorded. "
+                "Check the submitted values and try again."
+            )
+        }), 400
     except IntegrityError:
         db.session.rollback()
         return jsonify(
@@ -2314,9 +2319,14 @@ def create_sale(user):
         )
         result["approval_status"] = approval_request.status if approval_request else None
         db.session.commit()
-    except PriceFloorError as error:
+    except PriceFloorError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({
+            "error": (
+                "The sale does not meet the required minimum selling price rules. "
+                "Review the discount and Admin approval requirements."
+            )
+        }), 400
     except ValueError:
         db.session.rollback()
         return jsonify({"error": "Invalid input. Check the submitted fields and try again."}), 400
@@ -2711,9 +2721,14 @@ def update_draft_sale(user, sale_id):
         )
         result["approval_status"] = approval_request.status if approval_request else None
         db.session.commit()
-    except PriceFloorError as error:
+    except PriceFloorError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({
+            "error": (
+                "The sale does not meet the required minimum selling price rules. "
+                "Review the discount and Admin approval requirements."
+            )
+        }), 400
     except (ValueError, TypeError):
         db.session.rollback()
         return jsonify({"error": "Invalid input. Check the submitted fields and try again."}), 400
