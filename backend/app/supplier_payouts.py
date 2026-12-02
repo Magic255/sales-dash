@@ -1,6 +1,5 @@
 """Supplier beneficiary verification and offline maker-checker payouts."""
 
-import re
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
@@ -60,14 +59,39 @@ def _text(data, key, limit, required=True):
 def _masked_destination(data):
     value = _text(data, "destination_masked", 160)
     digits = sum(character.isdigit() for character in value)
+    folded = value.casefold()
+    has_ending_digits = False
+    for index in range(len(value)):
+        phrase_length = 0
+        if folded.startswith("ending", index):
+            phrase_length = len("ending")
+        elif folded.startswith("ends", index):
+            cursor = index + len("ends")
+            while cursor < len(value) and value[cursor] in " \t":
+                cursor += 1
+            if folded.startswith("in", cursor):
+                phrase_length = cursor + len("in") - index
+        if not phrase_length:
+            continue
+        cursor = index + phrase_length
+        while cursor < len(value) and value[cursor] in " \t":
+            cursor += 1
+        if cursor < len(value) and value[cursor] in ":#-":
+            cursor += 1
+        while cursor < len(value) and value[cursor] in " \t":
+            cursor += 1
+        digits = 0
+        while cursor + digits < len(value) and value[cursor + digits].isdigit() and digits < 5:
+            digits += 1
+        if 1 <= digits <= 4 and (
+            cursor + digits == len(value) or not value[cursor + digits].isdigit()
+        ):
+            has_ending_digits = True
+            break
     has_mask = (
         any(marker in value for marker in ("*", "•", "●"))
-        or re.search(r"[xX]{2,}", value) is not None
-        or re.search(
-            r"\b(?:ending|ends\s+in)\s*[:#-]?\s*\d{1,4}\b",
-            value,
-            re.IGNORECASE,
-        )
+        or "xx" in folded
+        or has_ending_digits
     )
     if not has_mask or digits > 4:
         raise ValueError(
@@ -276,9 +300,9 @@ def create_beneficiary(user, supplier_id):
         )
         result = _beneficiary_json(item)
         db.session.commit()
-    except ValueError as error:
+    except ValueError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({"error": "Invalid beneficiary details."}), 400
     except IntegrityError:
         db.session.rollback()
         return jsonify({"error": "Beneficiary could not be saved."}), 409
@@ -593,9 +617,9 @@ def request_supplier_payout(user, supplier_id):
         )
         result = _payout_json(item)
         db.session.commit()
-    except (ValueError, InvalidOperation) as error:
+    except (ValueError, InvalidOperation):
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({"error": "Invalid payout instruction details."}), 400
     except IntegrityError:
         db.session.rollback()
         return jsonify(
@@ -685,9 +709,9 @@ def approve_and_simulate_payout(user, payout_id):
         payload["message"] = result.message
         db.session.commit()
         return jsonify({"item": payload})
-    except ValueError as error:
+    except ValueError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({"error": "Payout simulation could not be completed."}), 400
 
 
 @supplier_payouts_bp.get("/suppliers/<uuid:supplier_id>/obligations")
@@ -1284,9 +1308,9 @@ def record_supplier_payment(user, supplier_id):
         )
         result = _supplier_payment_json(payment, allocation_rows)
         db.session.commit()
-    except ValueError as error:
+    except ValueError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({"error": "Invalid supplier payment details."}), 400
     except IntegrityError:
         db.session.rollback()
         return jsonify({"error": "Payment reference or allocation already exists."}), 409
