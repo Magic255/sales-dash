@@ -5,8 +5,8 @@ from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
 from flask import Blueprint, current_app, jsonify, request, session
-from werkzeug.exceptions import HTTPException
 from sqlalchemy import func, select
+from werkzeug.exceptions import HTTPException
 from sqlalchemy.exc import IntegrityError
 
 from .audit import record_audit_event
