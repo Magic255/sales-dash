@@ -1587,9 +1587,12 @@ def update_draft_sale(user, sale_id):
             approval_request.status if approval_request else None
         )
         db.session.commit()
-    except PriceFloorError as error:
+    except PriceFloorError:
         db.session.rollback()
-        return jsonify({"error": str(error)}), 400
+        return jsonify({
+            "error": "The sale does not meet the required minimum selling price rules. "
+            "Review the discount and Admin approval requirements."
+        }), 400
     except (ValueError, TypeError):
         db.session.rollback()
         return jsonify({"error": "Invalid input. Check the submitted fields and try again."}), 400
