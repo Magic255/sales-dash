@@ -1847,8 +1847,10 @@ def complete_sale(user, sale_id):
             override_reason,
             item.id,
         )
-    except ValueError as error:
-        return jsonify({"error": str(error)}), 400
+    except ValueError:
+        return jsonify({
+            "error": "Invalid input. Check the submitted fields and try again."
+        }), 400
     tracked_quantities = {}
     for line in sale_lines:
         product = products_by_id[line.product_id]
