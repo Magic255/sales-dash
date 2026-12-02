@@ -1847,6 +1847,13 @@ def complete_sale(user, sale_id):
             override_reason,
             item.id,
         )
+    except PriceFloorError:
+        return jsonify({
+            "error": (
+                "The sale does not meet the required minimum selling price rules. "
+                "Review the discount and Admin approval requirements."
+            )
+        }), 400
     except ValueError:
         return jsonify({
             "error": "Invalid input. Check the submitted fields and try again."
