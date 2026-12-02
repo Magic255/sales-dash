@@ -2313,9 +2313,17 @@ async function loadSupplierBeneficiaries() {
   const data = await workspaceRequest(
     "/api/suppliers/" + encodeURIComponent(supplierId) + "/beneficiaries"
   );
-  supplierBeneficiaryRecords = data.items || [];
+  const beneficiaryItems = Array.isArray(data.items) ? data.items : [];
+  // Keep only identifiers and workflow metadata in long-lived UI state. Sensitive
+  // beneficiary display fields are used only while rendering the current response.
+  supplierBeneficiaryRecords = beneficiaryItems.map((item) => ({
+    id: item.id,
+    status: item.status,
+    created_by_user_id: item.created_by_user_id,
+    currency: item.currency,
+  }));
   const previous = select.value;
-  for (const item of supplierBeneficiaryRecords.filter((entry) => entry.status === "verified")) {
+  for (const item of beneficiaryItems.filter((entry) => entry.status === "verified")) {
     select.add(new Option(
       item.beneficiary_name + " · " + item.provider_name + " · " + item.currency,
       item.id
@@ -2324,18 +2332,21 @@ async function loadSupplierBeneficiaries() {
   if (supplierBeneficiaryRecords.some((item) => item.id === previous && item.status === "verified")) {
     select.value = previous;
   }
-  if (!supplierBeneficiaryRecords.length) {
+  if (!beneficiaryItems.length) {
     emptyRow(body, 6, "No beneficiary profiles recorded for this supplier.");
   }
-  for (const item of supplierBeneficiaryRecords) {
+  for (const item of beneficiaryItems) {
+    const beneficiaryId = item.id;
+    const itemStatus = item.status;
+    const createdByUserId = item.created_by_user_id;
     const row = document.createElement("tr");
     textCell(row, item.beneficiary_name);
     textCell(row, item.channel.replaceAll("_", " ") + " · " + item.provider_name);
     textCell(row, item.destination_masked);
     textCell(row, item.currency);
-    textCell(row, item.status.replaceAll("_", " "));
+    textCell(row, itemStatus.replaceAll("_", " "));
     const actions = document.createElement("td");
-    if (item.status === "pending_verification" && item.created_by_user_id !== workspaceUserId) {
+    if (itemStatus === "pending_verification" && createdByUserId !== workspaceUserId) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "table-action";
@@ -2344,7 +2355,7 @@ async function loadSupplierBeneficiaries() {
         button.disabled = true;
         try {
           await workspaceRequest(
-            "/api/supplier-beneficiaries/" + encodeURIComponent(item.id) + "/verify",
+            "/api/supplier-beneficiaries/" + encodeURIComponent(beneficiaryId) + "/verify",
             { method: "POST", body: JSON.stringify({}) }
           );
           await loadSupplierBeneficiaries();
@@ -2355,7 +2366,7 @@ async function loadSupplierBeneficiaries() {
         }
       });
       actions.append(button);
-    } else if (item.status === "pending_verification") {
+    } else if (itemStatus === "pending_verification") {
       actions.textContent = "Independent verifier required";
     } else {
       actions.textContent = "—";
@@ -2363,7 +2374,7 @@ async function loadSupplierBeneficiaries() {
     row.append(actions);
     body.append(row);
   }
-  if (!supplierBeneficiaryRecords.length) {
+  if (!beneficiaryItems.length) {
     message.textContent = "Add a beneficiary using a masked destination only.";
   } else {
     message.textContent = "Beneficiary records loaded. Only independently verified beneficiaries can be used for payout preparation.";
