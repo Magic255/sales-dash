@@ -895,7 +895,10 @@ def test_completion_rechecks_current_product_floor_and_audits_admin_override():
         sale_id = sale.json["item"]["id"]
         blocked = client.post(f"/api/sales/{sale_id}/complete", json={})
         assert blocked.status_code == 400
-        assert "override requires a reason" in blocked.json["error"]
+        assert blocked.json["error"] == (
+            "The sale does not meet the required minimum selling price rules. "
+            "Review the discount and Admin approval requirements."
+        )
 
         completed = client.post(f"/api/sales/{sale_id}/complete", json={
             "price_floor_override_reason": "Existing quote honoured after floor update.",
@@ -932,7 +935,10 @@ def test_order_level_discount_cannot_bypass_product_minimum_price():
             "items": [{"product_id": product.json["item"]["id"], "quantity": "1"}],
         })
         assert response.status_code == 400
-        assert "override requires a reason" in response.json["error"]
+        assert response.json["error"] == (
+            "The sale does not meet the required minimum selling price rules. "
+            "Review the discount and Admin approval requirements."
+        )
     finally:
         with application.app_context():
             db.session.remove()
