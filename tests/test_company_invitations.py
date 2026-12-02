@@ -74,9 +74,7 @@ def invitation_app():
 
 def _client_for(application, email, password):
     client = application.test_client()
-    response = client.post(
-        "/api/auth/login", json={"email": email, "password": password}
-    )
+    response = client.post("/api/auth/login", json={"email": email, "password": password})
     assert response.status_code == 200
     return client
 
@@ -121,24 +119,16 @@ def test_admin_invites_verified_account_and_invitee_accepts_once(invitation_app)
     assert pending.status_code == 200
     assert pending.json["items"][0]["email"] == "invitee@example.test"
 
-    invitee = _client_for(
-        invitation_app, "invitee@example.test", "original-invitee-password"
-    )
-    accepted = invitee.post(
-        "/api/team/invitations/accept", json={"token": raw_token}
-    )
+    invitee = _client_for(invitation_app, "invitee@example.test", "original-invitee-password")
+    accepted = invitee.post("/api/team/invitations/accept", json={"token": raw_token})
     assert accepted.status_code == 200
     assert accepted.json["accepted"] is True
 
     membership = invitee.get("/api/auth/me")
     assert membership.status_code == 200
-    assert any(
-        item["role"] == "salesperson" for item in membership.json["companies"]
-    )
+    assert any(item["role"] == "salesperson" for item in membership.json["companies"])
 
-    replay = invitee.post(
-        "/api/team/invitations/accept", json={"token": raw_token}
-    )
+    replay = invitee.post("/api/team/invitations/accept", json={"token": raw_token})
     assert replay.status_code == 400
 
 
@@ -151,17 +141,11 @@ def test_invitation_is_bound_to_exact_verified_email(invitation_app):
         )
     token = _token_from_email(send)
     wrong_user = admin
-    rejected = wrong_user.post(
-        "/api/team/invitations/accept", json={"token": token}
-    )
+    rejected = wrong_user.post("/api/team/invitations/accept", json={"token": token})
     assert rejected.status_code == 400
 
-    invitee = _client_for(
-        invitation_app, "invitee@example.test", "original-invitee-password"
-    )
-    accepted = invitee.post(
-        "/api/team/invitations/accept", json={"token": token}
-    )
+    invitee = _client_for(invitation_app, "invitee@example.test", "original-invitee-password")
+    accepted = invitee.post("/api/team/invitations/accept", json={"token": token})
     assert accepted.status_code == 200
 
 
@@ -178,26 +162,18 @@ def test_revoked_invitation_cannot_be_accepted(invitation_app):
     revoked = admin.delete(f"/api/team/invitations/{invitation_id}")
     assert revoked.status_code == 200
 
-    invitee = _client_for(
-        invitation_app, "invitee@example.test", "original-invitee-password"
-    )
-    rejected = invitee.post(
-        "/api/team/invitations/accept", json={"token": token}
-    )
+    invitee = _client_for(invitation_app, "invitee@example.test", "original-invitee-password")
+    rejected = invitee.post("/api/team/invitations/accept", json={"token": token})
     assert rejected.status_code == 400
 
 
 def test_only_company_admin_can_send_invitations(invitation_app):
-    manager = _client_for(
-        invitation_app, "manager@example.test", "original-manager-password"
-    )
+    manager = _client_for(invitation_app, "manager@example.test", "original-manager-password")
     with invitation_app.app_context():
         company_id = str(
             db.session.scalar(select(Company.id).where(Company.slug == "invitation-company"))
         )
-    assert manager.post(
-        "/api/auth/company", json={"company_id": company_id}
-    ).status_code == 200
+    assert manager.post("/api/auth/company", json={"company_id": company_id}).status_code == 200
     response = manager.post(
         "/api/team/invitations",
         json={"email": "invitee@example.test", "role": "viewer"},
@@ -256,9 +232,7 @@ def test_new_invitee_creates_verified_account_and_joins_company(invitation_app):
     assert registered.json["email"] == "new-person@example.test"
 
     with invitation_app.app_context():
-        user = db.session.scalar(
-            select(User).where(User.email == "new-person@example.test")
-        )
+        user = db.session.scalar(select(User).where(User.email == "new-person@example.test"))
         assert user is not None and user.email_verified is True
         assert user.password_hash != "new-person-secure-password"
         membership = db.session.scalar(
@@ -268,9 +242,7 @@ def test_new_invitee_creates_verified_account_and_joins_company(invitation_app):
         assert membership.role == "salesperson"
         assert membership.status == "active"
 
-    signed_in = _client_for(
-        invitation_app, "new-person@example.test", "new-person-secure-password"
-    )
+    signed_in = _client_for(invitation_app, "new-person@example.test", "new-person-secure-password")
     companies = signed_in.get("/api/auth/me")
     assert companies.status_code == 200
     assert any(item["role"] == "salesperson" for item in companies.json["companies"])
@@ -305,12 +277,8 @@ def test_existing_account_cannot_be_overwritten_by_registration(invitation_app):
     )
     assert response.status_code == 409
     with invitation_app.app_context():
-        existing = db.session.scalar(
-            select(User).where(User.email == "invitee@example.test")
-        )
-        assert PasswordHasher().verify(
-            existing.password_hash, "original-invitee-password"
-        )
+        existing = db.session.scalar(select(User).where(User.email == "invitee@example.test"))
+        assert PasswordHasher().verify(existing.password_hash, "original-invitee-password")
 
 
 def test_invitation_registration_requires_valid_password(invitation_app):
@@ -361,18 +329,21 @@ def test_new_account_registration_rejects_expired_or_revoked_invitation(
     )
     assert response.status_code == 400
     with invitation_app.app_context():
-        assert db.session.scalar(
-            select(User).where(User.email == "new-person@example.test")
-        ) is None
+        assert (
+            db.session.scalar(select(User).where(User.email == "new-person@example.test")) is None
+        )
 
 
 def test_invitation_rejects_admin_role_and_malformed_payload(invitation_app):
     admin = _admin_client(invitation_app)
     assert admin.post("/api/team/invitations", json=[]).status_code == 400
-    assert admin.post(
-        "/api/team/invitations",
-        json={"email": "invitee@example.test", "role": "admin"},
-    ).status_code == 400
+    assert (
+        admin.post(
+            "/api/team/invitations",
+            json={"email": "invitee@example.test", "role": "admin"},
+        ).status_code
+        == 400
+    )
 
 
 def test_postgres_restricted_runtime_role_can_create_and_accept_invitation():
@@ -442,9 +413,10 @@ def test_postgres_restricted_runtime_role_can_create_and_accept_invitation():
             db.session.rollback()
 
         admin_client = _client_for(runtime_app, admin_email, admin_password)
-        assert admin_client.post(
-            "/api/auth/company", json={"company_id": str(company_id)}
-        ).status_code == 200
+        assert (
+            admin_client.post("/api/auth/company", json={"company_id": str(company_id)}).status_code
+            == 200
+        )
         with patch("app.email.send_email") as send:
             created = admin_client.post(
                 "/api/team/invitations",
@@ -490,15 +462,9 @@ def test_replacement_invitation_invalidates_previous_link(invitation_app):
         )
         second = _token_from_email(send)
     assert first != second
-    invitee = _client_for(
-        invitation_app, "invitee@example.test", "original-invitee-password"
-    )
-    assert invitee.post(
-        "/api/team/invitations/accept", json={"token": first}
-    ).status_code == 400
-    assert invitee.post(
-        "/api/team/invitations/accept", json={"token": second}
-    ).status_code == 200
+    invitee = _client_for(invitation_app, "invitee@example.test", "original-invitee-password")
+    assert invitee.post("/api/team/invitations/accept", json={"token": first}).status_code == 400
+    assert invitee.post("/api/team/invitations/accept", json={"token": second}).status_code == 200
 
 
 def test_expired_invitation_is_rejected(invitation_app):
@@ -515,12 +481,8 @@ def test_expired_invitation_is_rejected(invitation_app):
         invitation = db.session.scalar(select(CompanyInvitation))
         invitation.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         db.session.commit()
-    invitee = _client_for(
-        invitation_app, "invitee@example.test", "original-invitee-password"
-    )
-    assert invitee.post(
-        "/api/team/invitations/accept", json={"token": token}
-    ).status_code == 400
+    invitee = _client_for(invitation_app, "invitee@example.test", "original-invitee-password")
+    assert invitee.post("/api/team/invitations/accept", json={"token": token}).status_code == 400
 
 
 def test_failed_invitation_delivery_removes_pending_token(invitation_app):

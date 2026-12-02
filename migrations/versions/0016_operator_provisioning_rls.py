@@ -40,6 +40,4 @@ def upgrade():
 
 def downgrade():
     for table in ("company_memberships", "companies", "users"):
-        op.execute(
-            f"DROP POLICY IF EXISTS {table}_operator_owner_access ON {table}"
-        )
+        op.execute(f"DROP POLICY IF EXISTS {table}_operator_owner_access ON {table}")

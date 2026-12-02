@@ -3,8 +3,9 @@
 Revision ID: 0038_consignment_payments
 Revises: 0037_consignment_settlements
 """
-from alembic import op
+
 import sqlalchemy as sa
+from alembic import op
 
 revision = "0038_consignment_payments"
 down_revision = "0037_consignment_settlements"
@@ -33,14 +34,14 @@ AUDIT_EVENTS = (
     "'expense_created', 'expense_voided')"
 )
 
-PREVIOUS_AUDIT_EVENTS = AUDIT_EVENTS.replace(
-    "'consignment_supplier_payment_recorded', ", ""
-)
+PREVIOUS_AUDIT_EVENTS = AUDIT_EVENTS.replace("'consignment_supplier_payment_recorded', ", "")
 
 
 def _tenant_table(name, columns, constraints):
     op.create_table(
-        name, *columns, *constraints,
+        name,
+        *columns,
+        *constraints,
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("company_id", "id", name=f"uq_{name}_company_id"),
@@ -73,34 +74,60 @@ def upgrade():
             sa.Column("evidence_reference", sa.String(500)),
             sa.Column("notes", sa.String(1000)),
             sa.Column("created_by_user_id", sa.Uuid(), nullable=False),
-            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
         ],
         [
-            sa.UniqueConstraint("company_id", "supplier_id", "payment_reference",
-                                name="uq_consignment_supplier_payment_reference"),
+            sa.UniqueConstraint(
+                "company_id",
+                "supplier_id",
+                "payment_reference",
+                name="uq_consignment_supplier_payment_reference",
+            ),
             sa.ForeignKeyConstraint(
                 ["company_id", "agreement_id"],
-                ["supplier_consignment_agreements.company_id", "supplier_consignment_agreements.id"],
-                ondelete="NO ACTION", name="fk_consignment_supplier_payments_agreement"),
+                [
+                    "supplier_consignment_agreements.company_id",
+                    "supplier_consignment_agreements.id",
+                ],
+                ondelete="NO ACTION",
+                name="fk_consignment_supplier_payments_agreement",
+            ),
             sa.ForeignKeyConstraint(
-                ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
-                ondelete="NO ACTION", name="fk_consignment_supplier_payments_supplier"),
+                ["company_id", "supplier_id"],
+                ["suppliers.company_id", "suppliers.id"],
+                ondelete="NO ACTION",
+                name="fk_consignment_supplier_payments_supplier",
+            ),
             sa.ForeignKeyConstraint(
                 ["company_id", "created_by_user_id"],
                 ["company_memberships.company_id", "company_memberships.user_id"],
-                ondelete="NO ACTION", name="fk_consignment_supplier_payments_creator"),
+                ondelete="NO ACTION",
+                name="fk_consignment_supplier_payments_creator",
+            ),
             sa.CheckConstraint("amount > 0", name="consignment_supplier_payment_amount_positive"),
-            sa.CheckConstraint("length(trim(payment_reference)) > 0",
-                               name="consignment_supplier_payment_reference_not_empty"),
-            sa.CheckConstraint("length(currency) = 3 AND currency = upper(currency)",
-                               name="consignment_supplier_payment_currency_iso"),
-            sa.CheckConstraint("length(trim(payment_method)) > 0",
-                               name="consignment_supplier_payment_method_not_empty"),
+            sa.CheckConstraint(
+                "length(trim(payment_reference)) > 0",
+                name="consignment_supplier_payment_reference_not_empty",
+            ),
+            sa.CheckConstraint(
+                "length(currency) = 3 AND currency = upper(currency)",
+                name="consignment_supplier_payment_currency_iso",
+            ),
+            sa.CheckConstraint(
+                "length(trim(payment_method)) > 0",
+                name="consignment_supplier_payment_method_not_empty",
+            ),
         ],
     )
     op.create_index(
         "ix_consignment_supplier_payments_company_agreement_date",
-        "consignment_supplier_payments", ["company_id", "agreement_id", "payment_date"],
+        "consignment_supplier_payments",
+        ["company_id", "agreement_id", "payment_date"],
     )
     _tenant_table(
         "consignment_supplier_payment_allocations",
@@ -110,25 +137,42 @@ def upgrade():
             sa.Column("payment_id", sa.Uuid(), nullable=False),
             sa.Column("statement_id", sa.Uuid(), nullable=False),
             sa.Column("amount", sa.Numeric(14, 2), nullable=False),
-            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.Column(
+                "created_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
         ],
         [
-            sa.UniqueConstraint("company_id", "payment_id", "statement_id",
-                                name="uq_consignment_payment_allocation_statement"),
+            sa.UniqueConstraint(
+                "company_id",
+                "payment_id",
+                "statement_id",
+                name="uq_consignment_payment_allocation_statement",
+            ),
             sa.ForeignKeyConstraint(
                 ["company_id", "payment_id"],
                 ["consignment_supplier_payments.company_id", "consignment_supplier_payments.id"],
-                ondelete="NO ACTION", name="fk_consignment_payment_allocations_payment"),
+                ondelete="NO ACTION",
+                name="fk_consignment_payment_allocations_payment",
+            ),
             sa.ForeignKeyConstraint(
                 ["company_id", "statement_id"],
-                ["consignment_settlement_statements.company_id", "consignment_settlement_statements.id"],
-                ondelete="NO ACTION", name="fk_consignment_payment_allocations_statement"),
+                [
+                    "consignment_settlement_statements.company_id",
+                    "consignment_settlement_statements.id",
+                ],
+                ondelete="NO ACTION",
+                name="fk_consignment_payment_allocations_statement",
+            ),
             sa.CheckConstraint("amount > 0", name="consignment_payment_allocation_positive"),
         ],
     )
     op.create_index(
         "ix_consignment_payment_allocations_company_statement",
-        "consignment_supplier_payment_allocations", ["company_id", "statement_id"],
+        "consignment_supplier_payment_allocations",
+        ["company_id", "statement_id"],
     )
     op.drop_constraint("event_type_is_supported", "audit_logs", type_="check")
     op.create_check_constraint("event_type_is_supported", "audit_logs", AUDIT_EVENTS)
@@ -137,14 +181,18 @@ def upgrade():
 def downgrade():
     op.drop_constraint("event_type_is_supported", "audit_logs", type_="check")
     op.create_check_constraint("event_type_is_supported", "audit_logs", PREVIOUS_AUDIT_EVENTS)
-    op.drop_index("ix_consignment_payment_allocations_company_statement",
-                  table_name="consignment_supplier_payment_allocations")
+    op.drop_index(
+        "ix_consignment_payment_allocations_company_statement",
+        table_name="consignment_supplier_payment_allocations",
+    )
     for name in ("consignment_supplier_payment_allocations", "consignment_supplier_payments"):
         op.execute(f"DROP POLICY IF EXISTS {name}_company_access ON {name}")
         op.execute(f"ALTER TABLE {name} NO FORCE ROW LEVEL SECURITY")
         op.execute(f"ALTER TABLE {name} DISABLE ROW LEVEL SECURITY")
         op.execute(f"REVOKE ALL ON {name} FROM sales_dash_app")
     op.drop_table("consignment_supplier_payment_allocations")
-    op.drop_index("ix_consignment_supplier_payments_company_agreement_date",
-                  table_name="consignment_supplier_payments")
+    op.drop_index(
+        "ix_consignment_supplier_payments_company_agreement_date",
+        table_name="consignment_supplier_payments",
+    )
     op.drop_table("consignment_supplier_payments")

@@ -7,20 +7,34 @@ from argon2 import PasswordHasher
 from app import create_app
 from app.extensions import db
 from app.models import (
-    Company, CompanyMembership, Customer, Product, PurchaseOrder, PurchaseOrderLine,
-    PurchaseOrderReceipt, PurchaseOrderReceiptLine, StockBatch, StockMovement,
-    Sale, Supplier, SupplierInvoice, SupplierCreditNote, User,
+    Company,
+    CompanyMembership,
+    Customer,
+    Product,
+    PurchaseOrder,
+    PurchaseOrderLine,
+    PurchaseOrderReceipt,
+    PurchaseOrderReceiptLine,
+    StockBatch,
+    StockMovement,
+    Sale,
+    Supplier,
+    SupplierInvoice,
+    SupplierCreditNote,
+    User,
 )
 
 
 def _app():
-    app = create_app({
-        "TESTING": True,
-        "SECRET_KEY": "purchase-order-test-secret",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "WTF_CSRF_ENABLED": False,
-        "RATELIMIT_ENABLED": False,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "purchase-order-test-secret",
+            "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+        }
+    )
     with app.app_context():
         db.create_all()
         password = PasswordHasher().hash("synthetic-purchase-order-password")
@@ -29,14 +43,16 @@ def _app():
         company = Company(name="Synthetic Retailer", slug="synthetic-retailer-po")
         db.session.add_all([admin, manager, company])
         db.session.flush()
-        db.session.add_all([
-            CompanyMembership(
-                user_id=admin.id, company_id=company.id, role="admin", status="active"
-            ),
-            CompanyMembership(
-                user_id=manager.id, company_id=company.id, role="manager", status="active"
-            ),
-        ])
+        db.session.add_all(
+            [
+                CompanyMembership(
+                    user_id=admin.id, company_id=company.id, role="admin", status="active"
+                ),
+                CompanyMembership(
+                    user_id=manager.id, company_id=company.id, role="manager", status="active"
+                ),
+            ]
+        )
         supplier = Supplier(
             company_id=company.id,
             legal_name="Synthetic Approved Supplier",
@@ -71,30 +87,46 @@ def _app():
 
 
 def _login(client, company_id):
-    response = client.post("/api/auth/login", json={
-        "email": "po-admin@example.test",
-        "password": "synthetic-purchase-order-password",
-    })
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": "po-admin@example.test",
+            "password": "synthetic-purchase-order-password",
+        },
+    )
     assert response.status_code == 200
     response = client.post("/api/auth/company", json={"company_id": company_id})
     assert response.status_code == 200
 
 
 def _order(client, supplier_id, product_id, quantity="5.000"):
-    return client.post("/api/purchase-orders", json={
-        "supplier_id": supplier_id,
-        "order_number": "PO-SYNTH-001",
-        "currency": "TZS",
-        "lines": [{
-            "product_id": product_id,
-            "ordered_quantity": quantity,
-            "unit_cost": "10.00",
-        }],
-    })
+    return client.post(
+        "/api/purchase-orders",
+        json={
+            "supplier_id": supplier_id,
+            "order_number": "PO-SYNTH-001",
+            "currency": "TZS",
+            "lines": [
+                {
+                    "product_id": product_id,
+                    "ordered_quantity": quantity,
+                    "unit_cost": "10.00",
+                }
+            ],
+        },
+    )
 
 
-def _receipt(client, order_id, line_id, delivery, quantity, batch,
-             serial_reference=None, certificate_reference=None):
+def _receipt(
+    client,
+    order_id,
+    line_id,
+    delivery,
+    quantity,
+    batch,
+    serial_reference=None,
+    certificate_reference=None,
+):
     line = {
         "purchase_order_line_id": line_id,
         "quantity": quantity,
@@ -106,11 +138,14 @@ def _receipt(client, order_id, line_id, delivery, quantity, batch,
         line["serial_reference"] = serial_reference
     if certificate_reference:
         line["certificate_reference"] = certificate_reference
-    return client.post(f"/api/purchase-orders/{order_id}/receipts", json={
-        "delivery_note_reference": delivery,
-        "supplier_invoice_reference": "INV-SYNTH-001",
-        "lines": [line],
-    })
+    return client.post(
+        f"/api/purchase-orders/{order_id}/receipts",
+        json={
+            "delivery_note_reference": delivery,
+            "supplier_invoice_reference": "INV-SYNTH-001",
+            "lines": [line],
+        },
+    )
 
 
 def test_purchase_order_supports_partial_receipts_and_quarantines_batches():
@@ -125,16 +160,26 @@ def test_purchase_order_supports_partial_receipts_and_quarantines_batches():
         assert order["status"] == "issued"
 
         first = _receipt(
-            client, order["id"], line["id"], "DN-SYNTH-001", "2.000",
-            "BATCH-PO-001", certificate_reference="CERT-DUP-SYNTH-001",
+            client,
+            order["id"],
+            line["id"],
+            "DN-SYNTH-001",
+            "2.000",
+            "BATCH-PO-001",
+            certificate_reference="CERT-DUP-SYNTH-001",
         )
         assert first.status_code == 201
         assert first.json["item"]["status"] == "partially_received"
         assert first.json["item"]["inventory_status"] == "quarantined_pending_compliance"
 
         second = _receipt(
-            client, order["id"], line["id"], "DN-SYNTH-002", "3.000",
-            "BATCH-PO-002", certificate_reference="CERT-DUP-SYNTH-001",
+            client,
+            order["id"],
+            line["id"],
+            "DN-SYNTH-002",
+            "3.000",
+            "BATCH-PO-002",
+            certificate_reference="CERT-DUP-SYNTH-001",
         )
         assert second.status_code == 201
         assert second.json["item"]["status"] == "received"
@@ -149,7 +194,8 @@ def test_purchase_order_supports_partial_receipts_and_quarantines_batches():
             assert db.session.query(StockMovement).filter_by(movement_type="received").count() == 2
             batches = db.session.query(StockBatch).order_by(StockBatch.batch_code).all()
             assert [batch.compliance_status for batch in batches] == [
-                "pending_verification", "pending_verification",
+                "pending_verification",
+                "pending_verification",
             ]
     finally:
         with app.app_context():
@@ -165,8 +211,12 @@ def test_purchase_order_receipt_cannot_exceed_ordered_quantity():
         created = _order(client, supplier_id, product_id, quantity="2.000")
         order = created.json["item"]
         response = _receipt(
-            client, order["id"], order["lines"][0]["id"],
-            "DN-OVER-SYNTH", "2.001", "BATCH-OVER-SYNTH",
+            client,
+            order["id"],
+            order["lines"][0]["id"],
+            "DN-OVER-SYNTH",
+            "2.001",
+            "BATCH-OVER-SYNTH",
         )
         assert response.status_code == 400
         assert "exceeds the remaining" in response.json["error"]
@@ -199,6 +249,7 @@ def test_purchase_order_rejects_supplier_without_approved_status():
             db.session.remove()
             db.drop_all()
 
+
 def test_duplicate_serial_number_is_rejected_across_partial_receipts():
     app, (company_id, supplier_id, product_id) = _app()
     try:
@@ -208,19 +259,32 @@ def test_duplicate_serial_number_is_rejected_across_partial_receipts():
         order = created.json["item"]
         line_id = order["lines"][0]["id"]
         first = _receipt(
-            client, order["id"], line_id, "DN-SERIAL-001", "1.000",
-            "BATCH-SERIAL-001", serial_reference="SERIAL-SYNTH-001",
+            client,
+            order["id"],
+            line_id,
+            "DN-SERIAL-001",
+            "1.000",
+            "BATCH-SERIAL-001",
+            serial_reference="SERIAL-SYNTH-001",
         )
         assert first.status_code == 201
         duplicate = _receipt(
-            client, order["id"], line_id, "DN-SERIAL-002", "1.000",
-            "BATCH-SERIAL-002", serial_reference="serial-synth-001",
+            client,
+            order["id"],
+            line_id,
+            "DN-SERIAL-002",
+            "1.000",
+            "BATCH-SERIAL-002",
+            serial_reference="serial-synth-001",
         )
         assert duplicate.status_code == 409
         with app.app_context():
-            assert db.session.query(StockBatch).filter(
-                StockBatch.serial_reference == "SERIAL-SYNTH-001"
-            ).count() == 1
+            assert (
+                db.session.query(StockBatch)
+                .filter(StockBatch.serial_reference == "SERIAL-SYNTH-001")
+                .count()
+                == 1
+            )
             assert db.session.query(PurchaseOrderReceipt).count() == 1
             assert db.session.query(PurchaseOrderLine).one().received_quantity == 1
     finally:
@@ -229,20 +293,23 @@ def test_duplicate_serial_number_is_rejected_across_partial_receipts():
             db.drop_all()
 
 
-
-
 def _supplier_invoice(client, order_id, line_id, reference, quantity, unit_price="10.00"):
-    return client.post(f"/api/purchase-orders/{order_id}/supplier-invoices", json={
-        "invoice_reference": reference,
-        "invoice_date": date.today().isoformat(),
-        "currency": "TZS",
-        "tax_amount": "0.00",
-        "lines": [{
-            "purchase_order_line_id": line_id,
-            "quantity": quantity,
-            "unit_price": unit_price,
-        }],
-    })
+    return client.post(
+        f"/api/purchase-orders/{order_id}/supplier-invoices",
+        json={
+            "invoice_reference": reference,
+            "invoice_date": date.today().isoformat(),
+            "currency": "TZS",
+            "tax_amount": "0.00",
+            "lines": [
+                {
+                    "purchase_order_line_id": line_id,
+                    "quantity": quantity,
+                    "unit_price": unit_price,
+                }
+            ],
+        },
+    )
 
 
 def test_supplier_invoice_three_way_match_waits_for_receipt_and_matches_price():
@@ -254,27 +321,31 @@ def test_supplier_invoice_three_way_match_waits_for_receipt_and_matches_price():
         order = created.json["item"]
         line_id = order["lines"][0]["id"]
         received = _receipt(
-            client, order["id"], line_id, "DN-INVOICE-001", "2.000",
+            client,
+            order["id"],
+            line_id,
+            "DN-INVOICE-001",
+            "2.000",
             "BATCH-INVOICE-001",
         )
         assert received.status_code == 201
 
-        matched = _supplier_invoice(
-            client, order["id"], line_id, "INV-MATCHED-001", "2.000"
-        )
+        matched = _supplier_invoice(client, order["id"], line_id, "INV-MATCHED-001", "2.000")
         assert matched.status_code == 201
         assert matched.json["item"]["match_status"] == "matched"
         assert matched.json["item"]["subtotal"] == "20.00"
         assert matched.json["item"]["total_amount"] == "20.00"
 
-        pending = _supplier_invoice(
-            client, order["id"], line_id, "INV-PENDING-001", "3.000"
-        )
+        pending = _supplier_invoice(client, order["id"], line_id, "INV-PENDING-001", "3.000")
         assert pending.status_code == 201
         assert pending.json["item"]["match_status"] == "pending_receipt"
 
         second_receipt = _receipt(
-            client, order["id"], line_id, "DN-INVOICE-003", "3.000",
+            client,
+            order["id"],
+            line_id,
+            "DN-INVOICE-003",
+            "3.000",
             "BATCH-INVOICE-003",
         )
         assert second_receipt.status_code == 201
@@ -282,8 +353,7 @@ def test_supplier_invoice_three_way_match_waits_for_receipt_and_matches_price():
         assert listed.status_code == 200
         assert len(listed.json["items"]) == 2
         pending_after_receipt = next(
-            item for item in listed.json["items"]
-            if item["invoice_reference"] == "INV-PENDING-001"
+            item for item in listed.json["items"] if item["invoice_reference"] == "INV-PENDING-001"
         )
         assert pending_after_receipt["match_status"] == "matched"
     finally:
@@ -301,7 +371,11 @@ def test_supplier_invoice_price_variance_is_disputed_and_cumulative_overbilling_
         order = created.json["item"]
         line_id = order["lines"][0]["id"]
         received = _receipt(
-            client, order["id"], line_id, "DN-INVOICE-002", "2.000",
+            client,
+            order["id"],
+            line_id,
+            "DN-INVOICE-002",
+            "2.000",
             "BATCH-INVOICE-002",
         )
         assert received.status_code == 201
@@ -312,9 +386,7 @@ def test_supplier_invoice_price_variance_is_disputed_and_cumulative_overbilling_
         assert disputed.status_code == 201
         assert disputed.json["item"]["match_status"] == "disputed"
 
-        overbilled = _supplier_invoice(
-            client, order["id"], line_id, "INV-OVERBILLED-001", "2.000"
-        )
+        overbilled = _supplier_invoice(client, order["id"], line_id, "INV-OVERBILLED-001", "2.000")
         assert overbilled.status_code == 400
         assert "Cumulative invoiced quantity exceeds" in overbilled.json["error"]
         with app.app_context():
@@ -339,11 +411,13 @@ def test_supplier_invoice_rejects_client_calculated_totals_and_duplicate_referen
             "currency": "TZS",
             "tax_amount": "0.00",
             "total_amount": "999.00",
-            "lines": [{
-                "purchase_order_line_id": line_id,
-                "quantity": "1.000",
-                "unit_price": "10.00",
-            }],
+            "lines": [
+                {
+                    "purchase_order_line_id": line_id,
+                    "quantity": "1.000",
+                    "unit_price": "10.00",
+                }
+            ],
         }
         invalid_total = client.post(
             f"/api/purchase-orders/{order['id']}/supplier-invoices", json=body
@@ -356,9 +430,7 @@ def test_supplier_invoice_rejects_client_calculated_totals_and_duplicate_referen
             f"/api/purchase-orders/{order['id']}/supplier-invoices", json=body
         )
         assert created_invoice.status_code == 201
-        duplicate = client.post(
-            f"/api/purchase-orders/{order['id']}/supplier-invoices", json=body
-        )
+        duplicate = client.post(f"/api/purchase-orders/{order['id']}/supplier-invoices", json=body)
         assert duplicate.status_code == 409
     finally:
         with app.app_context():
@@ -366,9 +438,16 @@ def test_supplier_invoice_rejects_client_calculated_totals_and_duplicate_referen
             db.drop_all()
 
 
-
-def _supplier_credit_note(client, invoice_id, reference, reason, invoice_line_id,
-                          quantity, credit_amount, tax_amount="0.00"):
+def _supplier_credit_note(
+    client,
+    invoice_id,
+    reference,
+    reason,
+    invoice_line_id,
+    quantity,
+    credit_amount,
+    tax_amount="0.00",
+):
     return client.post(
         f"/api/supplier-invoices/{invoice_id}/credit-notes",
         json={
@@ -376,11 +455,13 @@ def _supplier_credit_note(client, invoice_id, reference, reason, invoice_line_id
             "credit_date": date.today().isoformat(),
             "reason": reason,
             "tax_amount": tax_amount,
-            "lines": [{
-                "invoice_line_id": invoice_line_id,
-                "quantity": quantity,
-                "credit_amount": credit_amount,
-            }],
+            "lines": [
+                {
+                    "invoice_line_id": invoice_line_id,
+                    "quantity": quantity,
+                    "credit_amount": credit_amount,
+                }
+            ],
         },
     )
 
@@ -398,11 +479,13 @@ def test_supplier_credit_notes_record_returns_and_price_adjustments_with_caps():
             "invoice_date": date.today().isoformat(),
             "currency": "TZS",
             "tax_amount": "6.00",
-            "lines": [{
-                "purchase_order_line_id": line_id,
-                "quantity": "3.000",
-                "unit_price": "10.00",
-            }],
+            "lines": [
+                {
+                    "purchase_order_line_id": line_id,
+                    "quantity": "3.000",
+                    "unit_price": "10.00",
+                }
+            ],
         }
         invoice_response = client.post(
             f"/api/purchase-orders/{order['id']}/supplier-invoices",
@@ -413,43 +496,69 @@ def test_supplier_credit_notes_record_returns_and_price_adjustments_with_caps():
         invoice_line_id = invoice["lines"][0]["id"]
 
         returned = _supplier_credit_note(
-            client, invoice["id"], "CN-RETURN-001", "return",
-            invoice_line_id, "1.000", "10.00", "2.00",
+            client,
+            invoice["id"],
+            "CN-RETURN-001",
+            "return",
+            invoice_line_id,
+            "1.000",
+            "10.00",
+            "2.00",
         )
         assert returned.status_code == 201
         assert returned.json["item"]["subtotal"] == "10.00"
         assert returned.json["item"]["total_amount"] == "12.00"
 
         price_adjustment = _supplier_credit_note(
-            client, invoice["id"], "CN-PRICE-001", "pricing_adjustment",
-            invoice_line_id, "0", "2.00", "3.00",
+            client,
+            invoice["id"],
+            "CN-PRICE-001",
+            "pricing_adjustment",
+            invoice_line_id,
+            "0",
+            "2.00",
+            "3.00",
         )
         assert price_adjustment.status_code == 201
         assert price_adjustment.json["item"]["total_amount"] == "5.00"
 
-        listed = client.get(
-            f"/api/supplier-invoices/{invoice['id']}/credit-notes"
-        )
+        listed = client.get(f"/api/supplier-invoices/{invoice['id']}/credit-notes")
         assert listed.status_code == 200
         assert len(listed.json["items"]) == 2
 
         over_quantity = _supplier_credit_note(
-            client, invoice["id"], "CN-OVER-QTY", "return",
-            invoice_line_id, "3.000", "10.00",
+            client,
+            invoice["id"],
+            "CN-OVER-QTY",
+            "return",
+            invoice_line_id,
+            "3.000",
+            "10.00",
         )
         assert over_quantity.status_code == 400
         assert "credited quantity exceeds" in over_quantity.json["error"]
 
         over_amount = _supplier_credit_note(
-            client, invoice["id"], "CN-OVER-AMOUNT", "pricing_adjustment",
-            invoice_line_id, "0", "20.00",
+            client,
+            invoice["id"],
+            "CN-OVER-AMOUNT",
+            "pricing_adjustment",
+            invoice_line_id,
+            "0",
+            "20.00",
         )
         assert over_amount.status_code == 400
         assert "line credits exceed" in over_amount.json["error"]
 
         over_tax = _supplier_credit_note(
-            client, invoice["id"], "CN-OVER-TAX", "other",
-            invoice_line_id, "0", "1.00", "2.00",
+            client,
+            invoice["id"],
+            "CN-OVER-TAX",
+            "other",
+            invoice_line_id,
+            "0",
+            "1.00",
+            "2.00",
         )
         assert over_tax.status_code == 400
         assert "tax credits exceed" in over_tax.json["error"]
@@ -474,24 +583,36 @@ def test_supplier_credit_note_reference_is_unique_per_supplier():
                 "invoice_reference": "INV-CREDIT-DUP-001",
                 "invoice_date": date.today().isoformat(),
                 "currency": "TZS",
-                "lines": [{
-                    "purchase_order_line_id": order["lines"][0]["id"],
-                    "quantity": "2.000",
-                    "unit_price": "10.00",
-                }],
+                "lines": [
+                    {
+                        "purchase_order_line_id": order["lines"][0]["id"],
+                        "quantity": "2.000",
+                        "unit_price": "10.00",
+                    }
+                ],
             },
         )
         assert invoice_response.status_code == 201
         invoice = invoice_response.json["item"]
         line_id = invoice["lines"][0]["id"]
         first = _supplier_credit_note(
-            client, invoice["id"], "CN-DUP-001", "return",
-            line_id, "1.000", "10.00",
+            client,
+            invoice["id"],
+            "CN-DUP-001",
+            "return",
+            line_id,
+            "1.000",
+            "10.00",
         )
         assert first.status_code == 201
         duplicate = _supplier_credit_note(
-            client, invoice["id"], "CN-DUP-001", "return",
-            line_id, "1.000", "10.00",
+            client,
+            invoice["id"],
+            "CN-DUP-001",
+            "return",
+            line_id,
+            "1.000",
+            "10.00",
         )
         assert duplicate.status_code == 409
     finally:
@@ -524,63 +645,69 @@ def test_consignment_agreement_tracks_supplier_owned_receipts_and_blocks_closed_
             json={
                 "delivery_note_reference": "DN-CONSIGN-001",
                 "consignment_agreement_id": agreement["id"],
-                "lines": [{
-                    "purchase_order_line_id": order["lines"][0]["id"],
-                    "quantity": "4.000",
-                    "batch_code": "BATCH-CONSIGN-001",
-                    "manufacturer_name": "Synthetic Manufacturer",
-                    "country_of_origin": "TZ",
-                }],
+                "lines": [
+                    {
+                        "purchase_order_line_id": order["lines"][0]["id"],
+                        "quantity": "4.000",
+                        "batch_code": "BATCH-CONSIGN-001",
+                        "manufacturer_name": "Synthetic Manufacturer",
+                        "country_of_origin": "TZ",
+                    }
+                ],
             },
         )
         assert receipt.status_code == 201
-        stock = client.get(
-            f"/api/consignment-agreements/{agreement['id']}/stock"
-        )
+        stock = client.get(f"/api/consignment-agreements/{agreement['id']}/stock")
         assert stock.status_code == 200
         assert stock.json["ownership"] == "supplier"
         assert stock.json["totals"]["supplier_owned_on_hand"] == "4.000"
         assert stock.json["batches"][0]["batch_code"] == "BATCH-CONSIGN-001"
 
-        closed = client.post(
-            f"/api/consignment-agreements/{agreement['id']}/close"
-        )
+        closed = client.post(f"/api/consignment-agreements/{agreement['id']}/close")
         assert closed.status_code == 200
-        next_order = client.post("/api/purchase-orders", json={
-            "supplier_id": supplier_id,
-            "order_number": "PO-CONSIGN-CLOSED-001",
-            "currency": "TZS",
-            "lines": [{
-                "product_id": product_id,
-                "ordered_quantity": "1.000",
-                "unit_cost": "10.00",
-            }],
-        })
+        next_order = client.post(
+            "/api/purchase-orders",
+            json={
+                "supplier_id": supplier_id,
+                "order_number": "PO-CONSIGN-CLOSED-001",
+                "currency": "TZS",
+                "lines": [
+                    {
+                        "product_id": product_id,
+                        "ordered_quantity": "1.000",
+                        "unit_cost": "10.00",
+                    }
+                ],
+            },
+        )
         assert next_order.status_code == 201
         rejected_receipt = client.post(
             f"/api/purchase-orders/{next_order.json['item']['id']}/receipts",
             json={
                 "delivery_note_reference": "DN-CONSIGN-CLOSED-001",
                 "consignment_agreement_id": agreement["id"],
-                "lines": [{
-                    "purchase_order_line_id": next_order.json["item"]["lines"][0]["id"],
-                    "quantity": "1.000",
-                    "batch_code": "BATCH-CONSIGN-CLOSED-001",
-                    "manufacturer_name": "Synthetic Manufacturer",
-                    "country_of_origin": "TZ",
-                }],
+                "lines": [
+                    {
+                        "purchase_order_line_id": next_order.json["item"]["lines"][0]["id"],
+                        "quantity": "1.000",
+                        "batch_code": "BATCH-CONSIGN-CLOSED-001",
+                        "manufacturer_name": "Synthetic Manufacturer",
+                        "country_of_origin": "TZ",
+                    }
+                ],
             },
         )
         assert rejected_receipt.status_code == 400
         assert "active consignment agreements" in rejected_receipt.json["error"]
         with app.app_context():
-            batch = db.session.query(StockBatch).filter_by(
-                batch_code="BATCH-CONSIGN-001"
-            ).one()
+            batch = db.session.query(StockBatch).filter_by(batch_code="BATCH-CONSIGN-001").one()
             assert batch.consignment_agreement_id is not None
-            assert db.session.query(StockBatch).filter_by(
-                batch_code="BATCH-CONSIGN-CLOSED-001"
-            ).count() == 0
+            assert (
+                db.session.query(StockBatch)
+                .filter_by(batch_code="BATCH-CONSIGN-CLOSED-001")
+                .count()
+                == 0
+            )
     finally:
         with app.app_context():
             db.session.remove()
@@ -610,26 +737,24 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
             json={
                 "delivery_note_reference": "DN-SETTLE-001",
                 "consignment_agreement_id": agreement["id"],
-                "lines": [{
-                    "purchase_order_line_id": order["lines"][0]["id"],
-                    "quantity": "4.000",
-                    "batch_code": "BATCH-SETTLE-001",
-                    "manufacturer_name": "Synthetic Manufacturer",
-                    "country_of_origin": "TZ",
-                }],
+                "lines": [
+                    {
+                        "purchase_order_line_id": order["lines"][0]["id"],
+                        "quantity": "4.000",
+                        "batch_code": "BATCH-SETTLE-001",
+                        "manufacturer_name": "Synthetic Manufacturer",
+                        "country_of_origin": "TZ",
+                    }
+                ],
             },
         )
         assert receipt.status_code == 201
 
         with app.app_context():
             company = db.session.query(Company).filter_by(id=UUID(company_id)).one()
-            actor = db.session.query(User).filter_by(
-                email="po-admin@example.test"
-            ).one()
+            actor = db.session.query(User).filter_by(email="po-admin@example.test").one()
             product = db.session.query(Product).filter_by(id=UUID(product_id)).one()
-            batch = db.session.query(StockBatch).filter_by(
-                batch_code="BATCH-SETTLE-001"
-            ).one()
+            batch = db.session.query(StockBatch).filter_by(batch_code="BATCH-SETTLE-001").one()
             customer = Customer(
                 company_id=company.id,
                 name="Synthetic settlement customer",
@@ -663,26 +788,40 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
             )
             db.session.add_all([completed_sale, void_sale])
             db.session.flush()
-            db.session.add_all([
-                StockMovement(
-                    company_id=company.id, product_id=product.id, batch_id=batch.id,
-                    actor_user_id=actor.id, movement_type="sold", quantity="2.000",
-                    reason="Synthetic completed consignment sale",
-                    reference=completed_sale.sale_number,
-                ),
-                StockMovement(
-                    company_id=company.id, product_id=product.id, batch_id=batch.id,
-                    actor_user_id=actor.id, movement_type="sold", quantity="1.000",
-                    reason="Synthetic sale subsequently voided",
-                    reference=void_sale.sale_number,
-                ),
-                StockMovement(
-                    company_id=company.id, product_id=product.id, batch_id=batch.id,
-                    actor_user_id=actor.id, movement_type="returned", quantity="1.000",
-                    reason="Synthetic void reversal",
-                    reference=void_sale.sale_number,
-                ),
-            ])
+            db.session.add_all(
+                [
+                    StockMovement(
+                        company_id=company.id,
+                        product_id=product.id,
+                        batch_id=batch.id,
+                        actor_user_id=actor.id,
+                        movement_type="sold",
+                        quantity="2.000",
+                        reason="Synthetic completed consignment sale",
+                        reference=completed_sale.sale_number,
+                    ),
+                    StockMovement(
+                        company_id=company.id,
+                        product_id=product.id,
+                        batch_id=batch.id,
+                        actor_user_id=actor.id,
+                        movement_type="sold",
+                        quantity="1.000",
+                        reason="Synthetic sale subsequently voided",
+                        reference=void_sale.sale_number,
+                    ),
+                    StockMovement(
+                        company_id=company.id,
+                        product_id=product.id,
+                        batch_id=batch.id,
+                        actor_user_id=actor.id,
+                        movement_type="returned",
+                        quantity="1.000",
+                        reason="Synthetic void reversal",
+                        reference=void_sale.sale_number,
+                    ),
+                ]
+            )
             db.session.commit()
 
         prior_period = (date.today() - timedelta(days=1)).isoformat()
@@ -702,23 +841,23 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
         # A later void must become a negative adjustment in the later period,
         # without rewriting the already-created prior-period snapshot.
         with app.app_context():
-            actor = db.session.query(User).filter_by(
-                email="po-admin@example.test"
-            ).one()
+            actor = db.session.query(User).filter_by(email="po-admin@example.test").one()
             product = db.session.query(Product).filter_by(id=UUID(product_id)).one()
-            batch = db.session.query(StockBatch).filter_by(
-                batch_code="BATCH-SETTLE-001"
-            ).one()
-            sale = db.session.query(Sale).filter_by(
-                sale_number="SALE-CONSIGN-COMPLETE"
-            ).one()
+            batch = db.session.query(StockBatch).filter_by(batch_code="BATCH-SETTLE-001").one()
+            sale = db.session.query(Sale).filter_by(sale_number="SALE-CONSIGN-COMPLETE").one()
             sale.status = "void"
-            db.session.add(StockMovement(
-                company_id=UUID(company_id), product_id=product.id, batch_id=batch.id,
-                actor_user_id=actor.id, movement_type="returned", quantity="2.000",
-                reason="Synthetic late void reversal",
-                reference=sale.sale_number,
-            ))
+            db.session.add(
+                StockMovement(
+                    company_id=UUID(company_id),
+                    product_id=product.id,
+                    batch_id=batch.id,
+                    actor_user_id=actor.id,
+                    movement_type="returned",
+                    quantity="2.000",
+                    reason="Synthetic late void reversal",
+                    reference=sale.sale_number,
+                )
+            )
             db.session.commit()
 
         period = date.today().isoformat()
@@ -742,21 +881,182 @@ def test_consignment_settlement_snapshots_completed_sales_and_approves_without_p
         assert duplicate_period.status_code == 400
         assert "overlaps an existing statement" in duplicate_period.json["error"]
 
-        approved = client.post(
-            f"/api/consignment-settlements/{statement['id']}/approve"
-        )
+        approved = client.post(f"/api/consignment-settlements/{statement['id']}/approve")
         assert approved.status_code == 200
         assert approved.json["item"]["status"] == "approved"
         assert approved.json["item"]["total_amount"] == "-20.00"
         assert approved.json["item"]["approved_by_user_id"] is not None
 
-        stock_report = client.get(
-            f"/api/consignment-agreements/{agreement['id']}/stock"
-        )
+        stock_report = client.get(f"/api/consignment-agreements/{agreement['id']}/stock")
         assert stock_report.status_code == 200
         assert stock_report.json["settlement_status"] == "review_required"
         assert stock_report.json["settlement_statement_count"] == 2
         assert stock_report.json["approved_statement_total"] == "-20.00"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_supplier_invoice_payment_allocations_reduce_balance_and_block_overpayment():
+    from app.models import SupplierPayment, SupplierPaymentAllocation
+
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        order_response = _order(client, supplier_id, product_id, quantity="2.000")
+        order = order_response.json["item"]
+        line_id = order["lines"][0]["id"]
+        receipt = _receipt(
+            client,
+            order["id"],
+            line_id,
+            "DN-PAY-INV-001",
+            "2.000",
+            "BATCH-PAY-INV-001",
+        )
+        assert receipt.status_code == 201
+        invoice_response = _supplier_invoice(client, order["id"], line_id, "INV-PAY-001", "2.000")
+        assert invoice_response.status_code == 201
+        invoice_id = invoice_response.json["item"]["id"]
+
+        first = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-INV-001",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "currency": "TZS",
+                "amount": "12.00",
+                "allocations": [{"invoice_id": invoice_id, "amount": "12.00"}],
+            },
+        )
+        assert first.status_code == 201, first.json
+        balance = client.get(f"/api/supplier-invoices/{invoice_id}/balance")
+        assert balance.status_code == 200
+        assert balance.json["allocated_payments"] == "12.00"
+        assert balance.json["outstanding_amount"] == "8.00"
+        assert balance.json["payment_status"] == "partially_paid"
+
+        over = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-INV-002",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "currency": "TZS",
+                "amount": "8.01",
+                "allocations": [{"invoice_id": invoice_id, "amount": "8.01"}],
+            },
+        )
+        assert over.status_code == 400
+        assert "outstanding balance" in over.json["error"]
+        with app.app_context():
+            assert db.session.query(SupplierPayment).count() == 1
+            assert db.session.query(SupplierPaymentAllocation).count() == 1
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_supplier_invoice_payment_balance_is_net_of_credit_notes():
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        order = _order(client, supplier_id, product_id, quantity="2.000").json["item"]
+        line_id = order["lines"][0]["id"]
+        _receipt(
+            client,
+            order["id"],
+            line_id,
+            "DN-PAY-CREDIT-001",
+            "2.000",
+            "BATCH-PAY-CREDIT-001",
+        )
+        invoice = _supplier_invoice(
+            client, order["id"], line_id, "INV-PAY-CREDIT-001", "2.000"
+        ).json["item"]
+        credit = _supplier_credit_note(
+            client,
+            invoice["id"],
+            "CN-PAY-CREDIT-001",
+            "pricing_adjustment",
+            invoice["lines"][0]["id"],
+            "0",
+            "5.00",
+        )
+        assert credit.status_code == 201
+        payment = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-CREDIT-NET-001",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "mobile_money",
+                "currency": "TZS",
+                "amount": "15.00",
+                "allocations": [{"invoice_id": invoice["id"], "amount": "15.00"}],
+            },
+        )
+        assert payment.status_code == 201, payment.json
+        balance = client.get(f"/api/supplier-invoices/{invoice['id']}/balance")
+        assert balance.status_code == 200
+        assert balance.json["credit_notes_total"] == "5.00"
+        assert balance.json["outstanding_amount"] == "0.00"
+        assert balance.json["payment_status"] == "paid"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_credit_note_after_payment_flags_supplier_invoice_overpaid():
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        order = _order(client, supplier_id, product_id, quantity="2.000").json["item"]
+        line_id = order["lines"][0]["id"]
+        _receipt(
+            client,
+            order["id"],
+            line_id,
+            "DN-PAY-AFTER-CREDIT",
+            "2.000",
+            "BATCH-PAY-AFTER-CREDIT",
+        )
+        invoice = _supplier_invoice(
+            client, order["id"], line_id, "INV-PAY-AFTER-CREDIT", "2.000"
+        ).json["item"]
+        payment = client.post(
+            f"/api/suppliers/{supplier_id}/payments",
+            json={
+                "payment_reference": "PAY-BEFORE-CREDIT",
+                "payment_date": date.today().isoformat(),
+                "payment_method": "bank_transfer",
+                "currency": "TZS",
+                "amount": "20.00",
+                "allocations": [{"invoice_id": invoice["id"], "amount": "20.00"}],
+            },
+        )
+        assert payment.status_code == 201, payment.json
+        credit = _supplier_credit_note(
+            client,
+            invoice["id"],
+            "CN-AFTER-PAYMENT",
+            "pricing_adjustment",
+            invoice["lines"][0]["id"],
+            "0",
+            "5.00",
+        )
+        assert credit.status_code == 201
+        balance = client.get(f"/api/supplier-invoices/{invoice['id']}/balance")
+        assert balance.status_code == 200
+        assert balance.json["payment_status"] == "overpaid"
+        assert balance.json["overpayment_amount"] == "5.00"
+        assert balance.json["outstanding_amount"] == "0.00"
     finally:
         with app.app_context():
             db.session.remove()

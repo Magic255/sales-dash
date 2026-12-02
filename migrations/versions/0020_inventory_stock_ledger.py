@@ -19,19 +19,24 @@ def upgrade():
     op.add_column(
         "products",
         sa.Column(
-            "track_inventory", sa.Boolean(),
-            nullable=False, server_default=sa.text("false"),
+            "track_inventory",
+            sa.Boolean(),
+            nullable=False,
+            server_default=sa.text("false"),
         ),
     )
     op.add_column(
         "products",
         sa.Column(
-            "low_stock_threshold", sa.Numeric(12, 3),
-            nullable=False, server_default="0",
+            "low_stock_threshold",
+            sa.Numeric(12, 3),
+            nullable=False,
+            server_default="0",
         ),
     )
     op.create_check_constraint(
-        "low_stock_threshold_nonnegative", "products",
+        "low_stock_threshold_nonnegative",
+        "products",
         "low_stock_threshold >= 0",
     )
     op.execute(
@@ -68,12 +73,8 @@ def upgrade():
         "CREATE INDEX ix_stock_movements_company_product_time "
         "ON stock_movements (company_id, product_id, created_at)"
     )
-    op.execute(
-        "REVOKE UPDATE, DELETE, TRUNCATE ON stock_movements FROM sales_dash_app"
-    )
-    op.execute(
-        "GRANT SELECT, INSERT ON stock_movements TO sales_dash_app"
-    )
+    op.execute("REVOKE UPDATE, DELETE, TRUNCATE ON stock_movements FROM sales_dash_app")
+    op.execute("GRANT SELECT, INSERT ON stock_movements TO sales_dash_app")
     op.execute("ALTER TABLE stock_movements ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE stock_movements FORCE ROW LEVEL SECURITY")
     op.execute(
@@ -94,9 +95,7 @@ def upgrade():
 
 
 def downgrade():
-    op.execute(
-        "DROP POLICY IF EXISTS stock_movements_company_isolation ON stock_movements"
-    )
+    op.execute("DROP POLICY IF EXISTS stock_movements_company_isolation ON stock_movements")
     op.execute("ALTER TABLE stock_movements NO FORCE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE stock_movements DISABLE ROW LEVEL SECURITY")
     op.execute("REVOKE SELECT, INSERT ON stock_movements FROM sales_dash_app")

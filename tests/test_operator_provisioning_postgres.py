@@ -37,17 +37,25 @@ def cleanup_rows(user_email, company_name):
                 text("SELECT id FROM users WHERE email = :email"),
                 {"email": user_email},
             )
-            company_ids = connection.execute(
-                text(
-                    "SELECT id FROM companies WHERE name = :company_name "
-                    "UNION SELECT company_id FROM company_memberships "
-                    "WHERE user_id = :user_id"
-                ),
-                {"company_name": company_name, "user_id": user_id},
-            ).scalars().all() if user_id is not None else connection.execute(
-                text("SELECT id FROM companies WHERE name = :company_name"),
-                {"company_name": company_name},
-            ).scalars().all()
+            company_ids = (
+                connection.execute(
+                    text(
+                        "SELECT id FROM companies WHERE name = :company_name "
+                        "UNION SELECT company_id FROM company_memberships "
+                        "WHERE user_id = :user_id"
+                    ),
+                    {"company_name": company_name, "user_id": user_id},
+                )
+                .scalars()
+                .all()
+                if user_id is not None
+                else connection.execute(
+                    text("SELECT id FROM companies WHERE name = :company_name"),
+                    {"company_name": company_name},
+                )
+                .scalars()
+                .all()
+            )
             if user_id is not None:
                 connection.execute(
                     text("DELETE FROM company_memberships WHERE user_id = :user_id"),
@@ -78,10 +86,7 @@ def test_create_admin_works_with_non_superuser_table_owner():
     try:
         result = app.test_cli_runner().invoke(
             args=["create-admin"],
-            input=(
-                f"{email}\n{company_name}\n"
-                "a-strong-test-password\na-strong-test-password\n"
-            ),
+            input=(f"{email}\n{company_name}\na-strong-test-password\na-strong-test-password\n"),
         )
         assert result.exit_code == 0, result.output
         assert "Administrator created" in result.output
@@ -90,15 +95,11 @@ def test_create_admin_works_with_non_superuser_table_owner():
         try:
             with Session(engine) as session:
                 user = session.scalar(select(User).where(User.email == email))
-                company = session.scalar(
-                    select(Company).where(Company.name == company_name)
-                )
+                company = session.scalar(select(Company).where(Company.name == company_name))
                 assert user is not None
                 assert user.email_verified is True
                 assert company is not None
-                membership = session.get(
-                    CompanyMembership, (company.id, user.id)
-                )
+                membership = session.get(CompanyMembership, (company.id, user.id))
                 assert membership is not None
                 assert membership.role == "admin"
                 assert membership.status == "active"
@@ -130,20 +131,14 @@ def test_create_company_works_with_non_superuser_table_owner():
         assert result.exit_code == 0, result.output
         assert f"Company {company_name} created" in result.output
 
-        provisioner_engine = create_engine(
-            os.environ["PROVISIONER_DATABASE_URL"]
-        )
+        provisioner_engine = create_engine(os.environ["PROVISIONER_DATABASE_URL"])
         try:
             with Session(provisioner_engine) as session:
-                company = session.scalar(
-                    select(Company).where(Company.name == company_name)
-                )
+                company = session.scalar(select(Company).where(Company.name == company_name))
                 user = session.scalar(select(User).where(User.email == email))
                 assert company is not None
                 assert user is not None
-                membership = session.get(
-                    CompanyMembership, (company.id, user.id)
-                )
+                membership = session.get(CompanyMembership, (company.id, user.id))
                 assert membership is not None
                 assert membership.role == "admin"
         finally:

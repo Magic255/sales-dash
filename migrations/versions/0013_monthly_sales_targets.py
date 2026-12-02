@@ -42,8 +42,7 @@ def upgrade():
         """
     )
     op.execute(
-        "CREATE INDEX ix_sales_targets_company_period "
-        "ON sales_targets (company_id, period_start)"
+        "CREATE INDEX ix_sales_targets_company_period ON sales_targets (company_id, period_start)"
     )
     op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON sales_targets TO sales_dash_app")
     op.execute("ALTER TABLE sales_targets ENABLE ROW LEVEL SECURITY")

@@ -31,9 +31,7 @@ def app():
         db.session.add_all([user, company])
         db.session.flush()
         db.session.add(
-            CompanyMembership(
-                user_id=user.id, company_id=company.id, role="admin", status="active"
-            )
+            CompanyMembership(user_id=user.id, company_id=company.id, role="admin", status="active")
         )
         db.session.commit()
         yield application

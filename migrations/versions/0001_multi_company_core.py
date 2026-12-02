@@ -88,9 +88,7 @@ def upgrade():
             name=op.f("fk_company_memberships_user_id_users"),
             ondelete="CASCADE",
         ),
-        sa.PrimaryKeyConstraint(
-            "company_id", "user_id", name=op.f("pk_company_memberships")
-        ),
+        sa.PrimaryKeyConstraint("company_id", "user_id", name=op.f("pk_company_memberships")),
     )
 
 
