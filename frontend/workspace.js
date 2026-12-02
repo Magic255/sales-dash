@@ -2296,6 +2296,7 @@ document.querySelector("#supplier-payment-form").addEventListener("submit", asyn
 
 let supplierBeneficiaryRecords = [];
 let supplierPayoutRecords = [];
+let pendingSupplierPayout = null;
 
 async function loadSupplierBeneficiaries() {
   const supplierId = document.querySelector("#supplier-payment-supplier").value;
@@ -2592,21 +2593,49 @@ document.querySelector("#supplier-payout-form").addEventListener("submit", async
       allocations,
     });
     const storageKey = "salesdash:supplier-payout-pending";
-    let pending = null;
-    try {
-      pending = JSON.parse(sessionStorage.getItem(storageKey) || "null");
-    } catch (_error) {
-      pending = null;
+    let fingerprintHash = null;
+    if (window.crypto && window.crypto.subtle && typeof TextEncoder !== "undefined") {
+      try {
+        const digest = await window.crypto.subtle.digest(
+          "SHA-256",
+          new TextEncoder().encode(fingerprint)
+        );
+        fingerprintHash = Array.from(new Uint8Array(digest))
+          .map((byte) => byte.toString(16).padStart(2, "0"))
+          .join("");
+      } catch (_error) {
+        fingerprintHash = null;
+      }
     }
-    const idempotencyKey = pending && pending.fingerprint === fingerprint
+    let pending = pendingSupplierPayout;
+    if (fingerprintHash) {
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+        if (stored && stored.fingerprintHash === fingerprintHash) pending = stored;
+      } catch (_error) {
+        pending = null;
+      }
+    }
+    const idempotencyKey = pending && (
+      (fingerprintHash && pending.fingerprintHash === fingerprintHash)
+      || (!fingerprintHash && pending.fingerprint === fingerprint)
+    )
       ? pending.key
       : (window.crypto && typeof window.crypto.randomUUID === "function"
         ? window.crypto.randomUUID()
         : "ui-" + Date.now() + "-" + Math.random().toString(16).slice(2));
-    try {
-      sessionStorage.setItem(storageKey, JSON.stringify({fingerprint, key: idempotencyKey}));
-    } catch (_error) {
-      // The in-flight request still uses this key if session storage is unavailable.
+    pendingSupplierPayout = fingerprintHash
+      ? {fingerprintHash, key: idempotencyKey}
+      : {fingerprint, key: idempotencyKey};
+    if (fingerprintHash) {
+      try {
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({fingerprintHash, key: idempotencyKey})
+        );
+      } catch (_error) {
+        // The in-memory retry key remains available if session storage is unavailable.
+      }
     }
     await workspaceRequest(
       "/api/suppliers/" + encodeURIComponent(supplierId) + "/payouts",
@@ -2627,7 +2656,12 @@ document.querySelector("#supplier-payout-form").addEventListener("submit", async
     await loadSupplierPayouts();
     renderSupplierPayoutAllocations();
     try {
-      sessionStorage.removeItem(storageKey);
+      pendingSupplierPayout = null;
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch (_error) {
+        // The request succeeded; a stale hashed retry token expires with the tab.
+      }
     } catch (_error) {
       // A successful response is authoritative even if session storage is unavailable.
     }
