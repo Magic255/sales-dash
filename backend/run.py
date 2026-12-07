@@ -1,4 +1,10 @@
 import os
+import sys
+from pathlib import Path
+
+# Vercel imports this file from the repository root, so make the
+# backend package directory available for the "app" import.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from app import create_app
 
