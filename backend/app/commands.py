@@ -236,7 +236,9 @@ def register_commands(app):
                 "Set ADMIN_DATABASE_URL before revoking platform-owner access."
             )
 
-        email = click.prompt(\n            "Email address whose platform-owner access will be revoked"\n        ).strip().lower()
+        email = click.prompt(
+            "Email address whose platform-owner access will be revoked"
+        ).strip().lower()
         if (
             not email
             or len(email) > 320
