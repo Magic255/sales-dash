@@ -212,3 +212,6 @@ footer span { color: #51d6bd; padding: 0 6px; }
 @media (max-width: 620px) {
   .platform-development-grid { grid-template-columns: 1fr; }
 }
+
+.platform-module-status.status-pending { color: #e8bb79; }
+.platform-module-status.status-requires-configuration { color: #e8bb79; }
