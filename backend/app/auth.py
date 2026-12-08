@@ -2,9 +2,13 @@
 
 import hashlib
 import hmac
+import json
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError, URLError
 from uuid import UUID
 
 from argon2 import PasswordHasher
@@ -578,6 +582,93 @@ def me():
             "is_platform_owner": is_platform_owner,
             "companies": companies,
             "selected_company": selected_company,
+        }
+    )
+
+
+
+def _platform_deployments(target: str) -> dict:
+    """Read deployment metadata from Vercel without exposing the access token."""
+    token = current_app.config.get("VERCEL_ACCESS_TOKEN") or current_app.config.get(
+        "VERCEL_TOKEN"
+    )
+    project_id = current_app.config.get("VERCEL_PROJECT_ID")
+    team_id = current_app.config.get("VERCEL_TEAM_ID")
+    team_slug = current_app.config.get("VERCEL_TEAM_SLUG")
+    if not token or not project_id or not (team_id or team_slug):
+        return {"status": "not_configured", "items": []}
+
+    params = {"projectId": project_id, "limit": 20, "target": target}
+    if team_id:
+        params["teamId"] = team_id
+    elif team_slug:
+        params["slug"] = team_slug
+    request_url = "https://api.vercel.com/v6/deployments?" + urlencode(params)
+    request = Request(
+        request_url,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=6) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+        current_app.logger.warning("Platform owner deployment metadata is unavailable.")
+        return {"status": "unavailable", "items": []}
+
+    items = []
+    for deployment in payload.get("deployments", []):
+        hostname = deployment.get("url")
+        if not isinstance(hostname, str) or not hostname.endswith(".vercel.app"):
+            continue
+        meta = deployment.get("meta") or {}
+        items.append(
+            {
+                "id": deployment.get("uid") or deployment.get("id"),
+                "url": f"https://{hostname}",
+                "state": deployment.get("state", "UNKNOWN"),
+                "created_at": deployment.get("createdAt"),
+                "branch": meta.get("githubCommitRef"),
+                "commit": meta.get("githubCommitSha"),
+                "message": meta.get("githubCommitMessage"),
+                "environment": target,
+            }
+        )
+    return {"status": "connected", "items": items}
+
+
+@auth_bp.get("/platform/overview")
+@login_required
+def platform_owner_overview(user):
+    """Return platform operations metadata only; never query tenant business records."""
+    from .models import PlatformOwner
+
+    if db.session.get(PlatformOwner, user.id) is None:
+        return jsonify({"error": "Platform owner access required."}), 403
+
+    modules = [
+        {"name": "Customers", "category": "Business", "status": "available"},
+        {"name": "Products", "category": "Business", "status": "available"},
+        {"name": "Inventory", "category": "Operations", "status": "available"},
+        {"name": "Sales", "category": "Business", "status": "available"},
+        {"name": "Reports & analytics", "category": "Insights", "status": "available"},
+        {"name": "Team management", "category": "Administration", "status": "available"},
+        {"name": "Discount approvals", "category": "Administration", "status": "available"},
+        {"name": "Company settings", "category": "Administration", "status": "available"},
+        {"name": "Notifications", "category": "Operations", "status": "available"},
+        {"name": "Platform owner dashboard", "category": "Platform", "status": "in_progress"},
+        {"name": "Vercel deployment monitoring", "category": "Platform", "status": "in_progress"},
+    ]
+    return jsonify(
+        {
+            "modules": modules,
+            "deployments": {
+                "preview": _platform_deployments("preview"),
+                "production": _platform_deployments("production"),
+            },
+            "security_boundary": (
+                "Platform oversight includes application and deployment metadata only. "
+                "Company customer, sales, inventory, and supplier records remain tenant-isolated."
+            ),
         }
     )
 
