@@ -6,9 +6,9 @@ import json
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError, URLError
 from uuid import UUID
 
 from argon2 import PasswordHasher
