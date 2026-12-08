@@ -21,3 +21,18 @@ The owner must verify their email using the normal verification flow, set a priv
 - Platform ownership does not bypass PostgreSQL tenant row-level security.
 - Global oversight screens must use purpose-built, non-sensitive operational summaries; tenant business records remain private to each company.
 - Never place operator credentials or real passwords in source control, chat, logs, or the public web service.
+
+
+## Owner dashboard integrations
+
+After deploying the dashboard, configure these server-side environment variables to enable the operational panels:
+
+- \`VERCEL_ACCESS_TOKEN\`: read-only Vercel API token with access to the SALES DASH Vercel project.
+- \`VERCEL_PROJECT_ID\`: the Vercel project ID.
+- \`VERCEL_TEAM_ID\`: the Vercel team ID (preferred over the team slug).
+- \`GITHUB_REPOSITORY\`: repository in owner/name format; defaults to Magic255/sales-dash.
+- \`GITHUB_READ_TOKEN\`: optional fine-grained, read-only token if the repository is private or GitHub API access needs authentication.
+
+The Vercel token is used only by the server to request deployment metadata. It is never returned to the browser. Without the Vercel variables, the dashboard still shows application categories, system/database health, and GitHub development activity, while the deployment panels clearly report that Vercel is not configured.
+
+The dashboard does not read company records. It displays module availability, open pull requests/issues, database readiness, and deployment metadata only.
