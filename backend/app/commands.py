@@ -226,3 +226,42 @@ def register_commands(app):
             "This role provides app-wide operational oversight, not access to "
             "tenant business records."
         )
+
+    @app.cli.command("revoke-platform-owner")
+    def revoke_platform_owner():
+        """Remove only a platform-owner grant; preserve the user and tenant memberships."""
+        admin_url = app.config.get("ADMIN_DATABASE_URL")
+        if not admin_url:
+            raise click.ClickException(
+                "Set ADMIN_DATABASE_URL before revoking platform-owner access."
+            )
+
+        email = click.prompt(
+            "Email address whose platform-owner access will be revoked"
+        ).strip().lower()
+        if (
+            not email
+            or len(email) > 320
+            or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
+        ):
+            raise click.ClickException("Enter a valid email address.")
+
+        from .models import PlatformOwner
+
+        engine = create_engine(normalize_database_url(admin_url), pool_pre_ping=True)
+        try:
+            with Session(engine) as admin_session, admin_session.begin():
+                user = admin_session.scalar(select(User).where(User.email == email))
+                if user is None:
+                    raise click.ClickException("No account exists for that email address.")
+                grant = admin_session.get(PlatformOwner, user.id)
+                if grant is None:
+                    click.echo("No platform-owner grant exists for that account; nothing changed.")
+                    return
+                admin_session.delete(grant)
+        finally:
+            engine.dispose()
+
+        click.echo("Platform-owner access has been revoked.")
+        click.echo("The user account and all company memberships were left unchanged.")
+
