@@ -205,3 +205,10 @@ footer span { color: #51d6bd; padding: 0 6px; }
   .platform-dashboard-heading { flex-direction: column; }
   .platform-module-grid { grid-template-columns: 1fr; }
 }
+
+.platform-activity-panel { margin-top: 22px; }
+.platform-development-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.platform-development-grid h4 { margin: 8px 0 10px; color: #cbd8e5; font-size: 13px; }
+@media (max-width: 620px) {
+  .platform-development-grid { grid-template-columns: 1fr; }
+}
