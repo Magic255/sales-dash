@@ -27,8 +27,8 @@ jobs:
       group: platform-owner-provisioning
       cancel-in-progress: false
     env:
-      ADMIN_DATABASE_URL: \${{ secrets.ADMIN_DATABASE_URL }}
-      APP_DATABASE_URL: \${{ secrets.ADMIN_DATABASE_URL }}
+      ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+      APP_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
       APP_ENV: development
       SECRET_KEY: operator-cli-only-not-used-for-web-sessions
       RATELIMIT_STORAGE_URI: memory://
@@ -44,7 +44,7 @@ jobs:
       - name: Verify secure operator database connection
         shell: bash
         run: |
-          if [[ -z "\${ADMIN_DATABASE_URL}" ]]; then
+          if [[ -z "${ADMIN_DATABASE_URL}" ]]; then
             echo "::error::Configure ADMIN_DATABASE_URL as a GitHub Actions production environment secret."
             exit 1
           fi
@@ -57,8 +57,8 @@ jobs:
 
       - name: Create permanent platform owner
         env:
-          OWNER_EMAIL: \${{ inputs.owner_email }}
-          OWNER_DISPLAY_NAME: \${{ inputs.display_name }}
+          OWNER_EMAIL: ${{ inputs.owner_email }}
+          OWNER_DISPLAY_NAME: ${{ inputs.display_name }}
         shell: bash
         run: |
           printf '%s\n%s\n' "$OWNER_EMAIL" "$OWNER_DISPLAY_NAME" \
