@@ -164,3 +164,55 @@ def register_commands(app):
 
         click.echo(f"Company {company_name} created for {email}.")
         click.echo("The administrator can now sign in and select the new company.")
+
+
+    @app.cli.command("create-platform-owner")
+    def create_platform_owner():
+        """Provision a permanent global owner without granting tenant data access."""
+        admin_url = app.config.get("ADMIN_DATABASE_URL")
+        if not admin_url:
+            raise click.ClickException(
+                "Set ADMIN_DATABASE_URL before provisioning the platform owner."
+            )
+
+        email = click.prompt("Platform owner email").strip().lower()
+        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 320:
+            raise click.ClickException("Enter a valid email address.")
+        display_name = click.prompt(
+            "Display name", default=email.split("@", 1)[0]
+        ).strip()
+        if not display_name or len(display_name) > 120:
+            raise click.ClickException("Display name must contain 1 to 120 characters.")
+
+        from .models import PlatformOwner
+
+        engine = create_engine(normalize_database_url(admin_url), pool_pre_ping=True)
+        try:
+            with Session(engine) as admin_session, admin_session.begin():
+                user = admin_session.scalar(select(User).where(User.email == email))
+                if user is None:
+                    unusable_password = secrets.token_urlsafe(48)
+                    user = User(
+                        email=email,
+                        display_name=display_name,
+                        password_hash=PasswordHasher().hash(unusable_password),
+                        email_verified=False,
+                    )
+                    admin_session.add(user)
+                    admin_session.flush()
+                elif not user.is_active:
+                    raise click.ClickException(
+                        "That account is inactive. Reactivate it through the approved recovery process first."
+                    )
+                grant = admin_session.get(PlatformOwner, user.id)
+                if grant is None:
+                    admin_session.add(PlatformOwner(
+                        user_id=user.id,
+                        granted_by="controlled_operator",
+                    ))
+        finally:
+            engine.dispose()
+
+        click.echo("Permanent platform-owner access has been granted.")
+        click.echo("Email verification and private password setup are still required.")
+        click.echo("This role provides app-wide operational oversight, not access to tenant business records.")
