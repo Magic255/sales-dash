@@ -59,6 +59,44 @@ function renderPlatformDeployments(target, result) {
   }
 }
 
+
+function renderPlatformDevelopment(target, result) {
+  const container = document.querySelector(
+    target === "pulls" ? "#platform-pull-requests" : "#platform-open-issues",
+  );
+  container.replaceChildren();
+  if (result.status !== "connected") {
+    container.append(platformNode("p", "panel-copy", "Development tracker is unavailable."));
+    return;
+  }
+  if (!result.items.length) {
+    container.append(platformNode("p", "panel-copy", "No open items."));
+    return;
+  }
+  for (const item of result.items) {
+    const row = platformNode("article", "platform-deployment-card");
+    const title = platformNode("strong", "", "#" + item.number + " · " + item.title);
+    const meta = platformNode(
+      "p",
+      "panel-copy",
+      [item.branch, item.updated_at ? new Date(item.updated_at).toLocaleString() : ""]
+        .filter(Boolean).join(" · "),
+    );
+    const link = platformNode("a", "deployment-link", "Open on GitHub");
+    try {
+      const url = new URL(item.url);
+      if (url.protocol !== "https:" || url.hostname !== "github.com") continue;
+      link.href = url.href;
+    } catch {
+      continue;
+    }
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    row.append(title, meta, link);
+    container.append(row);
+  }
+}
+
 async function loadPlatformOwnerDashboard() {
   if (!platformDashboard || platformDashboard.hidden) return;
   const message = document.querySelector("#platform-dashboard-message");
@@ -72,6 +110,11 @@ async function loadPlatformOwnerDashboard() {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "Platform overview could not be loaded.");
     renderPlatformModules(data.modules || []);
+    const health = data.system_health || {status: "unknown", database: "unknown"};
+    document.querySelector("#platform-system-health").textContent =
+      "Application: " + health.status + " · Database: " + health.database;
+    renderPlatformDevelopment("pulls", data.development.pull_requests);
+    renderPlatformDevelopment("issues", data.development.issues);
     renderPlatformDeployments("preview", data.deployments.preview);
     renderPlatformDeployments("production", data.deployments.production);
     document.querySelector("#platform-security-boundary").textContent =
