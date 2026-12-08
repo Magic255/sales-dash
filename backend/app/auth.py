@@ -708,7 +708,13 @@ def platform_owner_overview(user):
     """Return platform operations metadata only; never query tenant business records."""
     from .models import PlatformOwner
 
-    if db.session.get(PlatformOwner, user.id) is None:
+    try:
+        is_platform_owner = db.session.get(PlatformOwner, user.id) is not None
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.warning("Platform-owner grant storage is not ready.")
+        return jsonify({"error": "Platform owner service is not yet ready."}), 503
+    if not is_platform_owner:
         return jsonify({"error": "Platform owner access required."}), 403
 
     modules = [
