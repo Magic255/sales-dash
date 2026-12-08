@@ -5,7 +5,6 @@ Revises: 0023_expiry_alerts
 """
 
 import sqlalchemy as sa
-
 from alembic import op
 
 
