@@ -38,3 +38,48 @@ def test_create_platform_owner_grants_global_role_without_company_access(tmp_pat
         with application.app_context():
             db.session.remove()
             db.drop_all()
+
+def test_revoke_platform_owner_removes_only_global_grant(tmp_path):
+    database_url = f"sqlite:///{tmp_path / 'platform-owner-revoke.sqlite'}"
+    application = create_app({
+        "TESTING": True,
+        "SECRET_KEY": "platform-owner-test-secret",
+        "SQLALCHEMY_DATABASE_URI": database_url,
+        "ADMIN_DATABASE_URL": database_url,
+        "WTF_CSRF_ENABLED": False,
+        "RATELIMIT_ENABLED": False,
+    })
+    with application.app_context():
+        db.create_all()
+        user = User(
+            email="mistaken-owner@example.test",
+            display_name="Mistaken Owner",
+            password_hash="existing-password-hash",
+            email_verified=False,
+        )
+        db.session.add(user)
+        db.session.flush()
+        grant = PlatformOwner(user_id=user.id, granted_by="test")
+        db.session.add(grant)
+        db.session.commit()
+        user_id = user.id
+    try:
+        result = application.test_cli_runner().invoke(
+            args=["revoke-platform-owner"],
+            input="mistaken-owner@example.test\n",
+        )
+        assert result.exit_code == 0, result.output
+        assert "account and all company memberships were left unchanged" in result.output
+        with application.app_context():
+            user = db.session.get(User, user_id)
+            assert user is not None
+            assert user.email_verified is False
+            assert db.session.get(PlatformOwner, user_id) is None
+            assert db.session.query(CompanyMembership).filter_by(
+                user_id=user_id
+            ).count() == 0
+    finally:
+        with application.app_context():
+            db.session.remove()
+            db.drop_all()
+
