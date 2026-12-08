@@ -706,8 +706,10 @@ def platform_owner_overview(user):
         {"name": "Discount approvals", "category": "Administration", "status": "available"},
         {"name": "Company settings", "category": "Administration", "status": "available"},
         {"name": "Notifications", "category": "Operations", "status": "available"},
-        {"name": "Platform owner dashboard", "category": "Platform", "status": "in_progress"},
-        {"name": "Vercel deployment monitoring", "category": "Platform", "status": "in_progress"},
+        {"name": "Supplier management", "category": "Operations", "status": "pending"},
+        {"name": "Purchasing workflows", "category": "Operations", "status": "pending"},
+        {"name": "Platform owner dashboard", "category": "Platform", "status": "available"},
+        {"name": "Vercel deployment monitoring", "category": "Platform", "status": "requires_configuration"},
     ]
     try:
         db.session.execute(text("SELECT 1"))
