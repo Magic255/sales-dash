@@ -47,3 +47,8 @@ The repository includes a manually triggered GitHub Actions workflow named **Pro
 3. Open **Actions → Provision permanent platform owner → Run workflow**, use the requested owner email, and approve the production environment if prompted.
 
 The workflow applies pending Alembic migrations using the operator connection, then runs \`create-platform-owner\`. It does not generate or display a usable password. The account owner must verify their email and use the existing password-recovery flow to set a private password.
+
+## Revoke an incorrect platform-owner grant
+
+Use the manually triggered **Revoke mistaken platform-owner access** workflow with the exact account email entered twice. It uses the protected `production` environment and the `ADMIN_DATABASE_URL` secret. The command removes only the matching row from `platform_owners`; it does not delete the user, change company memberships, or touch tenant business records. Review the workflow run result before provisioning a replacement owner.
+
