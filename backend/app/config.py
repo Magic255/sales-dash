@@ -8,6 +8,14 @@ load_dotenv()
 APP_ENV = os.environ.get("APP_ENV", "development").lower()
 
 
+def resolve_rate_limit_storage_uri():
+    """Resolve Vercel's literal $ENV_NAME alias to its server-side secret value."""
+    configured = os.environ.get("RATELIMIT_STORAGE_URI", "memory://").strip()
+    if configured.startswith("$"):
+        configured = os.environ.get(configured[1:], "memory://").strip()
+    return configured or "memory://"
+
+
 def normalize_database_url(url):
     """Select the installed psycopg 3 driver for standard Render/Postgres URLs."""
     if not url:
@@ -44,7 +52,7 @@ class Config:
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
     SESSION_REFRESH_EACH_REQUEST = False
 
-    RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
+    RATELIMIT_STORAGE_URI = resolve_rate_limit_storage_uri()
     RATELIMIT_HEADERS_ENABLED = True
 
     # Google personal Gmail uses smtp.gmail.com with STARTTLS on port 587.
