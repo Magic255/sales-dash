@@ -176,7 +176,11 @@ def register_commands(app):
             )
 
         email = click.prompt("Platform owner email").strip().lower()
-        if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email) or len(email) > 320:
+        if (
+            not email
+            or len(email) > 320
+            or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
+        ):
             raise click.ClickException("Enter a valid email address.")
         display_name = click.prompt(
             "Display name", default=email.split("@", 1)[0]
@@ -202,19 +206,23 @@ def register_commands(app):
                     admin_session.flush()
                 elif not user.is_active:
                     raise click.ClickException(
-                        "That account is inactive. Reactivate it through the approved recovery process first."
+                        "That account is inactive. Reactivate it through the approved "
+                        "recovery process first."
                     )
                 grant = admin_session.get(PlatformOwner, user.id)
                 if grant is None:
-                    admin_session.add(PlatformOwner(
-                        user_id=user.id,
-                        granted_by="controlled_operator",
-                    ))
+                    admin_session.add(
+                        PlatformOwner(
+                            user_id=user.id,
+                            granted_by="controlled_operator",
+                        )
+                    )
         finally:
             engine.dispose()
 
         click.echo("Permanent platform-owner access has been granted.")
         click.echo("Email verification and private password setup are still required.")
-        click.echo(\n            "This role provides app-wide operational oversight, not access to "
+        click.echo(
+            "This role provides app-wide operational oversight, not access to "
             "tenant business records."
         )
