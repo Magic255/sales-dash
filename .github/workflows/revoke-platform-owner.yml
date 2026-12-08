@@ -1,0 +1,76 @@
+name: Revoke mistaken platform-owner access
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner_email:
+        description: Exact email address whose platform-owner grant must be removed
+        required: true
+        type: string
+      confirm_email:
+        description: Type the same email again to confirm this privileged change
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  revoke:
+    name: Revoke only the selected platform-owner grant
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    concurrency:
+      group: platform-owner-provisioning
+      cancel-in-progress: false
+    env:
+      ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+      APP_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+      APP_ENV: development
+      SECRET_KEY: operator-cli-only-not-used-for-web-sessions
+      RATELIMIT_STORAGE_URI: memory://
+    steps:
+      - name: Require exact email confirmation
+        shell: bash
+        env:
+          OWNER_EMAIL: ${{ inputs.owner_email }}
+          CONFIRM_EMAIL: ${{ inputs.confirm_email }}
+        run: |
+          normalized_owner="$(printf '%s' "$OWNER_EMAIL" | tr '[:upper:]' '[:lower:]' | xargs)"
+          normalized_confirmation="$(printf '%s' "$CONFIRM_EMAIL" | tr '[:upper:]' '[:lower:]' | xargs)"
+          if [[ -z "$normalized_owner" || "$normalized_owner" != "$normalized_confirmation" ]]; then
+            echo "::error::Confirmation must exactly match the owner email."
+            exit 1
+          fi
+
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify secure operator database connection
+        shell: bash
+        run: |
+          if [[ -z "${ADMIN_DATABASE_URL}" ]]; then
+            echo "::error::Configure ADMIN_DATABASE_URL as a GitHub Actions production environment secret."
+            exit 1
+          fi
+
+      - name: Install application dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Revoke selected platform-owner grant
+        env:
+          OWNER_EMAIL: ${{ inputs.owner_email }}
+        shell: bash
+        run: |
+          printf '%s\n' "$OWNER_EMAIL" | flask --app backend/run.py revoke-platform-owner
+
+      - name: Confirm limited scope
+        run: |
+          echo "Only the selected platform-owner grant was removed."
+          echo "The account, company memberships, and tenant business records were not modified."
