@@ -16,6 +16,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from flask import Blueprint, current_app, jsonify, request, session
 from sqlalchemy import bindparam, delete, select, text, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import joinedload
 
 from . import limiter
@@ -570,7 +571,21 @@ def me():
 
     from .models import PlatformOwner
 
-    is_platform_owner = db.session.get(PlatformOwner, user.id) is not None
+    try:
+        is_platform_owner = db.session.get(PlatformOwner, user.id) is not None
+    except SQLAlchemyError as error:
+        db.session.rollback()
+        original_error = getattr(error, "orig", None)
+        missing_table = (
+            getattr(original_error, "sqlstate", None) == "42P01"
+            or "no such table" in str(original_error).lower()
+        )
+        if not missing_table:
+            raise
+        current_app.logger.warning(
+            "Platform-owner migration is pending; treating the account as non-owner."
+        )
+        is_platform_owner = False
     return jsonify(
         {
             "authenticated": True,
