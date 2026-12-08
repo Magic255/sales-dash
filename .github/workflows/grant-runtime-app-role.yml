@@ -1,0 +1,130 @@
+name: Grant restricted application database role
+
+on:
+  workflow_dispatch:
+    inputs:
+      runtime_role:
+        description: Exact PostgreSQL login role used by Vercel APP_DATABASE_URL (check APP_PGUSER; never enter a password)
+        required: true
+        type: string
+        default: sales_dash_runtime
+      confirm_runtime_role:
+        description: Type the exact same PostgreSQL login role to confirm
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  grant-runtime-role:
+    name: Verify and grant restricted app role
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 5
+    concurrency:
+      group: sales-dash-runtime-role-grant
+      cancel-in-progress: false
+    env:
+      ADMIN_DATABASE_URL: ${{ secrets.ADMIN_DATABASE_URL }}
+      RUNTIME_ROLE: ${{ inputs.runtime_role }}
+      CONFIRM_RUNTIME_ROLE: ${{ inputs.confirm_runtime_role }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PostgreSQL driver
+        run: python -m pip install "psycopg[binary]>=3.3.9,<4.0"
+
+      - name: Verify the selected login and grant only the restricted role
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${ADMIN_DATABASE_URL:-}" ]]; then
+            echo "::error::Configure ADMIN_DATABASE_URL as a GitHub Actions production environment secret."
+            exit 1
+          fi
+          python - <<'PY'
+          import os
+          import re
+
+          import psycopg
+          from psycopg import sql
+
+          runtime_role = os.environ["RUNTIME_ROLE"].strip()
+          confirmation = os.environ["CONFIRM_RUNTIME_ROLE"].strip()
+          if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$-]{0,62}", runtime_role):
+              raise SystemExit("Rejected: runtime role must be a simple PostgreSQL role name.")
+          if runtime_role != confirmation:
+              raise SystemExit("Rejected: confirmation does not exactly match the runtime role.")
+          if runtime_role == "sales_dash_app":
+              raise SystemExit("Rejected: sales_dash_app is the restricted group role, not the login role.")
+
+          with psycopg.connect(os.environ["ADMIN_DATABASE_URL"], autocommit=True) as conn:
+              with conn.cursor() as cur:
+                  cur.execute(
+                      """
+                      SELECT rolcanlogin, rolsuper, rolbypassrls, rolcreatedb, rolcreaterole
+                      FROM pg_catalog.pg_roles
+                      WHERE rolname = %s
+                      """,
+                      (runtime_role,),
+                  )
+                  runtime = cur.fetchone()
+                  if runtime is None:
+                      raise SystemExit(
+                          "Rejected: the selected login role does not exist. Create the dedicated "
+                          "non-owner sales_dash_runtime login in Neon first, then configure Vercel "
+                          "APP_DATABASE_URL to use that login."
+                      )
+                  can_login, is_superuser, bypass_rls, can_createdb, can_createrole = runtime
+                  if not can_login or is_superuser or bypass_rls or can_createdb or can_createrole:
+                      raise SystemExit(
+                          "Rejected: selected role must be LOGIN, non-superuser, no BYPASSRLS, "
+                          "and have neither CREATEDB nor CREATEROLE."
+                      )
+
+                  cur.execute(
+                      "SELECT rolcanlogin FROM pg_catalog.pg_roles WHERE rolname = 'sales_dash_app'"
+                  )
+                  app_role = cur.fetchone()
+                  if app_role is None or app_role[0]:
+                      raise SystemExit("Rejected: sales_dash_app must exist as a NOLOGIN group role.")
+
+                  cur.execute(
+                      """
+                      SELECT count(*)
+                      FROM pg_catalog.pg_class AS c
+                      JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
+                      WHERE n.nspname = 'public'
+                        AND c.relkind IN ('r', 'p')
+                        AND c.relrowsecurity
+                        AND pg_catalog.pg_get_userbyid(c.relowner) = %s
+                      """,
+                      (runtime_role,),
+                  )
+                  if cur.fetchone()[0]:
+                      raise SystemExit("Rejected: selected login owns an RLS-protected table.")
+
+                  cur.execute(
+                      sql.SQL("GRANT sales_dash_app TO {}").format(sql.Identifier(runtime_role))
+                  )
+                  cur.execute(
+                      "SELECT pg_catalog.pg_has_role(%s, 'sales_dash_app', 'member')",
+                      (runtime_role,),
+                  )
+                  if cur.fetchone()[0] is not True:
+                      raise SystemExit("Verification failed: role membership was not established.")
+
+          print(
+              "Verified: the selected non-owner login is a member of sales_dash_app. "
+              "No table ownership, BYPASSRLS, superuser, or elevated role privileges were granted."
+          )
+          PY
