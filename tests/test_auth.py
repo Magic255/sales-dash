@@ -110,6 +110,7 @@ def test_me_fails_closed_when_platform_owner_migration_is_pending(app):
     assert response.status_code == 200
     assert response.json["authenticated"] is True
     assert response.json["is_platform_owner"] is False
+    assert client.get("/api/auth/platform/overview").status_code == 503
 
 
 def test_platform_owner_overview_is_separate_from_company_membership(app, monkeypatch):
