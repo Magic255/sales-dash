@@ -3,7 +3,7 @@ from argon2 import PasswordHasher
 
 from app import create_app
 from app.extensions import db
-from app.models import Company, CompanyMembership, User
+from app.models import Company, CompanyMembership, PlatformOwner, User
 
 
 @pytest.fixture()
@@ -92,6 +92,37 @@ def test_company_selection_requires_login(app):
     client = app.test_client()
     response = client.post("/api/auth/company", json={"company_id": "not-a-company"})
     assert response.status_code == 401
+
+
+
+def test_platform_owner_overview_is_separate_from_company_membership(app):
+    client = app.test_client()
+    assert client.get("/api/auth/platform/overview").status_code == 401
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.test", "password": "a-very-strong-test-password"},
+    )
+    assert login.status_code == 200
+    denied = client.get("/api/auth/platform/overview")
+    assert denied.status_code == 403
+
+    with app.app_context():
+        user = db.session.query(User).filter_by(email="admin@example.test").one()
+        db.session.add(PlatformOwner(user_id=user.id))
+        db.session.commit()
+
+    response = client.get("/api/auth/platform/overview")
+    assert response.status_code == 200
+    assert {item["name"] for item in response.json["modules"]} >= {
+        "Customers", "Products", "Inventory", "Sales", "Reports & analytics"
+    }
+    assert "preview" in response.json["deployments"]
+    assert "production" in response.json["deployments"]
+    assert "security_boundary" in response.json
+    assert "customers" not in response.json
+    assert "sales" not in response.json
+    assert "supplier" not in response.json
 
 
 def test_logout_clears_authenticated_session(app):
