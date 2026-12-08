@@ -7,7 +7,7 @@ on:
         description: Email address for the permanent platform owner
         required: true
         type: string
-        default: adrielissagya9@gmail.com
+        default: adrielissangya9@gmail.com
       display_name:
         description: Display name for the owner account
         required: true
