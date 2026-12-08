@@ -4,8 +4,9 @@ Revision ID: 0024_platform_owner
 Revises: 0023_expiry_alerts
 """
 
-import sqlalchemy as sa
+# ruff: noqa: I001
 from alembic import op
+import sqlalchemy as sa
 
 
 revision = "0024_platform_owner"
