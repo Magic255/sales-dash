@@ -15,7 +15,11 @@ function renderPlatformModules(modules) {
     card.append(
       platformNode("span", "platform-module-category", module.category),
       platformNode("strong", "", module.name),
-      platformNode("span", "platform-module-status", module.status.replaceAll("_", " ")),
+      platformNode(
+        "span",
+        "platform-module-status status-" + module.status.replaceAll("_", "-"),
+        module.status.replaceAll("_", " "),
+      ),
     );
     grid.append(card);
   }
