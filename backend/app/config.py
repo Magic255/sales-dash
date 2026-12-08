@@ -69,9 +69,13 @@ class Config:
 
     # Read-only platform operations integrations; credentials remain server-side.
     VERCEL_ACCESS_TOKEN = os.environ.get("VERCEL_ACCESS_TOKEN") or os.environ.get("VERCEL_TOKEN")
-    VERCEL_PROJECT_ID = os.environ.get("VERCEL_PROJECT_ID")
-    VERCEL_TEAM_ID = os.environ.get("VERCEL_TEAM_ID")
-    VERCEL_TEAM_SLUG = os.environ.get("VERCEL_TEAM_SLUG")
+    VERCEL_PROJECT_ID = os.environ.get(
+        "VERCEL_PROJECT_ID", "prj_7DThbLfawVY9ZYQckZJQom1nKkrH"
+    )
+    VERCEL_TEAM_ID = os.environ.get(
+        "VERCEL_TEAM_ID", "team_z2IsLIoKXb0OfwAp61kiqDuz"
+    )
+    VERCEL_TEAM_SLUG = os.environ.get("VERCEL_TEAM_SLUG", "magics2")
     GITHUB_READ_TOKEN = os.environ.get("GITHUB_READ_TOKEN")
     GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "Magic255/sales-dash")
 
