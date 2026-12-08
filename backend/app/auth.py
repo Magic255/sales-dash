@@ -563,10 +563,19 @@ def me():
         except (TenantAccessDenied, ValueError, TypeError):
             session.pop("company_id", None)
 
+    from .models import PlatformOwner
+
+    is_platform_owner = db.session.get(PlatformOwner, user.id) is not None
     return jsonify(
         {
             "authenticated": True,
-            "user": {"id": str(user.id), "email": user.email, "display_name": user.display_name},
+            "user": {
+                "id": str(user.id),
+                "email": user.email,
+                "display_name": user.display_name,
+                "is_platform_owner": is_platform_owner,
+            },
+            "is_platform_owner": is_platform_owner,
             "companies": companies,
             "selected_company": selected_company,
         }
