@@ -92,7 +92,9 @@ function showCompanies(data) {
   }
   companyMessage.textContent = data.companies.length
     ? ""
-    : "Your account has no active company access yet. Please contact your administrator.";
+    : isPlatformOwner
+      ? "Platform owner access is active. No company membership is assigned; company business records remain private."
+      : "Your account has no active company access yet. Please contact your administrator.";
   companySelect.disabled = data.companies.length === 0;
 }
 
