@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import wraps
@@ -636,7 +637,7 @@ def _platform_deployments(target: str) -> dict:
     return {"status": "connected", "items": items}
 
 
-UUID_REPOSITORY = __import__("re").compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+UUID_REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 
 
@@ -769,73 +770,3 @@ def logout():
     session.clear()
     return jsonify({"authenticated": False})
 
-@login_required
-def platform_owner_overview(user):
-    """Return platform operations metadata only; never query tenant business records."""
-    from .models import PlatformOwner
-
-    if db.session.get(PlatformOwner, user.id) is None:
-        return jsonify({"error": "Platform owner access required."}), 403
-
-    modules = [
-        {"name": "Customers", "category": "Business", "status": "available"},
-        {"name": "Products", "category": "Business", "status": "available"},
-        {"name": "Inventory", "category": "Operations", "status": "available"},
-        {"name": "Sales", "category": "Business", "status": "available"},
-        {"name": "Reports & analytics", "category": "Insights", "status": "available"},
-        {"name": "Team management", "category": "Administration", "status": "available"},
-        {"name": "Discount approvals", "category": "Administration", "status": "available"},
-        {"name": "Company settings", "category": "Administration", "status": "available"},
-        {"name": "Notifications", "category": "Operations", "status": "available"},
-        {"name": "Platform owner dashboard", "category": "Platform", "status": "in_progress"},
-        {"name": "Vercel deployment monitoring", "category": "Platform", "status": "in_progress"},
-    ]
-    return jsonify(
-        {
-            "modules": modules,
-            "deployments": {
-                "preview": _platform_deployments("preview"),
-                "production": _platform_deployments("production"),
-            },
-            "security_boundary": (
-                "Platform oversight includes application and deployment metadata only. "
-                "Company customer, sales, inventory, and supplier records remain tenant-isolated."
-            ),
-        }
-    )
-
-
-@auth_bp.post("/company")
-@login_required
-def select_company(user):
-    data = request.get_json(silent=True) or {}
-    try:
-        company_id = UUID(str(data.get("company_id", "")))
-        membership = set_tenant_context(db.session, user.id, company_id)
-    except (ValueError, TypeError, TenantAccessDenied):
-        db.session.rollback()
-        return jsonify({"error": "You do not have access to that company."}), 403
-
-    selected_company = {
-        "id": str(membership.company_id),
-        "name": membership.company.name,
-        "role": membership.role,
-    }
-    from .audit import record_audit_event
-
-    record_audit_event(db.session, user.id, "company_selected", company_id=company_id)
-    db.session.commit()
-    session["company_id"] = selected_company["id"]
-    return jsonify({"selected_company": selected_company})
-
-
-@auth_bp.post("/logout")
-def logout():
-    user = _current_user()
-    if user is not None:
-        from .audit import record_audit_event
-
-        record_audit_event(db.session, user.id, "logout")
-        db.session.commit()
-    session.clear()
-    return jsonify({"authenticated": False})
