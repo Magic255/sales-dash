@@ -18,7 +18,12 @@ def upgrade():
     op.create_table(
         "platform_owners",
         sa.Column("user_id", sa.Uuid(), nullable=False),
-        sa.Column(\n            "granted_at",\n            sa.DateTime(timezone=True),\n            server_default=sa.func.now(),\n            nullable=False,\n        ),
+        sa.Column(
+            "granted_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
+        ),
         sa.Column("granted_by", sa.String(length=120), nullable=False, server_default="operator"),
         sa.PrimaryKeyConstraint("user_id", name="pk_platform_owners"),
         sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
