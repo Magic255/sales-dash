@@ -75,6 +75,10 @@ class Company(db.Model):
             "manager_discount_limit >= 0 AND manager_discount_limit <= 100",
             name="manager_discount_limit_range",
         ),
+        CheckConstraint(
+            "expiry_warning_days >= 1 AND expiry_warning_days <= 180",
+            name="expiry_warning_days_range",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -87,6 +91,9 @@ class Company(db.Model):
     manager_discount_limit: Mapped[Decimal] = mapped_column(
         db.Numeric(5, 2), nullable=False,
         default=Decimal("15.00"), server_default="15.00",
+    )
+    expiry_warning_days: Mapped[int] = mapped_column(
+        nullable=False, default=30, server_default="30"
     )
     is_active: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="true")
     created_at: Mapped[datetime] = mapped_column(

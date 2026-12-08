@@ -5,6 +5,7 @@ import io
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from flask import Blueprint, Response, g, jsonify, request, session
 from sqlalchemy import func, select
@@ -513,8 +514,8 @@ def update_customer(_user, customer_id):
     return jsonify({"item": result})
 
 
-def _batch_balances(company_id, product_id):
-    """Return FIFO-ordered batch balances calculated from the append-only ledger."""
+def _batch_balances(company_id, product_id, warning_days=30):
+    """Return batch balances using each batch's own expiry date and EAT calendar."""
     batches = db.session.scalars(
         select(StockBatch)
         .where(
@@ -563,7 +564,8 @@ def _batch_balances(company_id, product_id):
             totals[batch_id]["reserved"] += quantity
         elif movement_type == "released":
             totals[batch_id]["reserved"] -= quantity
-    today = date.today()
+    today = datetime.now(ZoneInfo("Africa/Dar_es_Salaam")).date()
+    warning_days = max(1, min(int(warning_days), 180))
     return [
         {
             "batch": batch,
@@ -576,7 +578,7 @@ def _batch_balances(company_id, product_id):
             "expired": batch.expiry_date is not None and batch.expiry_date < today,
             "expiring_soon": (
                 batch.expiry_date is not None
-                and today <= batch.expiry_date <= today + timedelta(days=30)
+                and today <= batch.expiry_date <= today + timedelta(days=warning_days)
             ),
         }
         for batch in batches
@@ -602,8 +604,16 @@ def _allocate_fifo_movements(
     company_id, product_id, quantity, movement_type, actor_user_id,
     reason, reference=None, allow_expired=False,
 ):
-    """Allocate a negative/reservation movement across oldest eligible batches."""
+    """Allocate movements FEFO across eligible batches; undated lots come last."""
     balances = _batch_balances(company_id, product_id)
+    # FEFO: dated batches first by their own recorded expiry date; undated stock
+    # follows dated stock, with receipt time and ID as stable tie-breakers.
+    balances.sort(key=lambda item: (
+        item["batch"].expiry_date is None,
+        item["batch"].expiry_date or date.max,
+        item["batch"].created_at,
+        str(item["batch"].id),
+    ))
     remaining = quantity
     created = []
     for item in balances:
@@ -654,6 +664,8 @@ def _stock_movement_json(item, batch=None):
 @company_permission_required("manage_inventory")
 def inventory_summary(_user):
     company_id = _company_id()
+    company = db.session.get(Company, company_id)
+    warning_days = company.expiry_warning_days if company else 30
     products = db.session.scalars(
         select(Product).where(
             Product.company_id == company_id,
@@ -661,13 +673,8 @@ def inventory_summary(_user):
         ).order_by(Product.name)
     ).all()
     items = []
-    notifications_created = False
     for product in products:
-        balances = _batch_balances(company_id, product.id)
-        notifications_created = (
-            _queue_inventory_expiry_notifications(company_id, product, balances)
-            or notifications_created
-        )
+        balances = _batch_balances(company_id, product.id, warning_days)
         on_hand = sum((row["on_hand"] for row in balances), Decimal("0.000"))
         reserved = sum((row["reserved"] for row in balances), Decimal("0.000"))
         expired_quantity = sum(
@@ -686,7 +693,7 @@ def inventory_summary(_user):
         )
         expiring_soon_quantity = sum(
             (
-                max(row["available"], Decimal("0.000"))
+                max(row["on_hand"], Decimal("0.000"))
                 for row in balances if row["expiring_soon"]
             ),
             Decimal("0.000"),
@@ -716,12 +723,11 @@ def inventory_summary(_user):
             "available_quantity": str(available),
             "expired_quantity": str(expired_quantity),
             "expiring_soon_quantity": str(expiring_soon_quantity),
+            "expiry_warning_days": warning_days,
             "low_stock_threshold": str(product.low_stock_threshold),
             "status": status,
         })
-    if notifications_created:
-        db.session.commit()
-    return jsonify({"items": items})
+    return jsonify({"items": items, "expiry_warning_days": warning_days})
 
 
 @sales_bp.get("/products/<uuid:product_id>/stock-batches")
@@ -738,8 +744,10 @@ def list_stock_batches(_user, product_id):
         return jsonify({"error": "Product not found."}), 404
     if not product.track_inventory:
         return jsonify({"error": "Inventory tracking is not enabled for this product."}), 409
+    company = db.session.get(Company, company_id)
+    warning_days = company.expiry_warning_days if company else 30
     items = []
-    for row in _batch_balances(company_id, product_id):
+    for row in _batch_balances(company_id, product_id, warning_days):
         batch = row["batch"]
         items.append({
             "id": str(batch.id),
