@@ -95,6 +95,23 @@ def test_company_selection_requires_login(app):
 
 
 
+def test_me_fails_closed_when_platform_owner_migration_is_pending(app):
+    client = app.test_client()
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "admin@example.test", "password": "a-very-strong-test-password"},
+    )
+    assert login.status_code == 200
+
+    with app.app_context():
+        PlatformOwner.__table__.drop(db.engine)
+
+    response = client.get("/api/auth/me")
+    assert response.status_code == 200
+    assert response.json["authenticated"] is True
+    assert response.json["is_platform_owner"] is False
+
+
 def test_platform_owner_overview_is_separate_from_company_membership(app, monkeypatch):
     from app import auth
 
