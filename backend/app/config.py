@@ -64,6 +64,8 @@ class Config:
     VERCEL_PROJECT_ID = os.environ.get("VERCEL_PROJECT_ID")
     VERCEL_TEAM_ID = os.environ.get("VERCEL_TEAM_ID")
     VERCEL_TEAM_SLUG = os.environ.get("VERCEL_TEAM_SLUG")
+    GITHUB_READ_TOKEN = os.environ.get("GITHUB_READ_TOKEN")
+    GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "Magic255/sales-dash")
 
 
 class TestingConfig(Config):
