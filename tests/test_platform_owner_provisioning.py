@@ -2,7 +2,7 @@ from sqlalchemy import select
 
 from app import create_app
 from app.extensions import db
-from app.models import CompanyMembership, PlatformOwner, User
+from app.models import Company, CompanyMembership, PlatformOwner, User
 
 
 def test_create_platform_owner_grants_global_role_without_company_access(tmp_path):
@@ -58,11 +58,20 @@ def test_revoke_platform_owner_removes_only_global_grant(tmp_path):
             email_verified=False,
         )
         db.session.add(user)
+        company = Company(name="Existing Company", slug="existing-company")
+        db.session.add(company)
         db.session.flush()
+        membership = CompanyMembership(
+            user_id=user.id,
+            company_id=company.id,
+            role="viewer",
+            status="active",
+        )
         grant = PlatformOwner(user_id=user.id, granted_by="test")
-        db.session.add(grant)
+        db.session.add_all([membership, grant])
         db.session.commit()
         user_id = user.id
+        company_id = company.id
     try:
         result = application.test_cli_runner().invoke(
             args=["revoke-platform-owner"],
@@ -75,9 +84,13 @@ def test_revoke_platform_owner_removes_only_global_grant(tmp_path):
             assert user is not None
             assert user.email_verified is False
             assert db.session.get(PlatformOwner, user_id) is None
-            assert db.session.query(CompanyMembership).filter_by(
-                user_id=user_id
-            ).count() == 0
+            membership = db.session.get(
+                CompanyMembership,
+                {"user_id": user_id, "company_id": company_id},
+            )
+            assert membership is not None
+            assert membership.role == "viewer"
+            assert membership.status == "active"
     finally:
         with application.app_context():
             db.session.remove()
