@@ -215,4 +215,6 @@ def register_commands(app):
 
         click.echo("Permanent platform-owner access has been granted.")
         click.echo("Email verification and private password setup are still required.")
-        click.echo("This role provides app-wide operational oversight, not access to tenant business records.")
+        click.echo(\n            "This role provides app-wide operational oversight, not access to "
+            "tenant business records."
+        )
