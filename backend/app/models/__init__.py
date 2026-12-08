@@ -12,8 +12,8 @@ from ..email_verification import EmailVerificationToken  # noqa: F401
 from ..extensions import db
 from ..mfa_models import MfaCredential, MfaRecoveryCode  # noqa: F401
 from ..password_reset import PasswordResetToken  # noqa: F401
-from .sales_target import SalesTarget  # noqa: F401 - register monthly target model
 from .platform_owner import PlatformOwner  # noqa: F401 - register platform-owner grant
+from .sales_target import SalesTarget  # noqa: F401 - register monthly target model
 
 
 def utc_now() -> datetime:
