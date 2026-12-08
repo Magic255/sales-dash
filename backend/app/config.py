@@ -59,6 +59,12 @@ class Config:
     PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL")
     MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY")
 
+    # Read-only platform operations integrations; credentials remain server-side.
+    VERCEL_ACCESS_TOKEN = os.environ.get("VERCEL_ACCESS_TOKEN") or os.environ.get("VERCEL_TOKEN")
+    VERCEL_PROJECT_ID = os.environ.get("VERCEL_PROJECT_ID")
+    VERCEL_TEAM_ID = os.environ.get("VERCEL_TEAM_ID")
+    VERCEL_TEAM_SLUG = os.environ.get("VERCEL_TEAM_SLUG")
+
 
 class TestingConfig(Config):
     TESTING = True
