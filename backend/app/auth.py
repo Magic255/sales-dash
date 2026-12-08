@@ -2,15 +2,21 @@
 
 import hashlib
 import hmac
+import json
+import re
 import secrets
 from datetime import datetime, timedelta, timezone
 from functools import wraps
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 from uuid import UUID
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
 from flask import Blueprint, current_app, jsonify, request, session
 from sqlalchemy import bindparam, delete, select, text, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import joinedload
 
 from . import limiter
@@ -563,12 +569,195 @@ def me():
         except (TenantAccessDenied, ValueError, TypeError):
             session.pop("company_id", None)
 
+    from .models import PlatformOwner
+
+    try:
+        is_platform_owner = db.session.get(PlatformOwner, user.id) is not None
+    except SQLAlchemyError as error:
+        db.session.rollback()
+        original_error = getattr(error, "orig", None)
+        missing_table = (
+            getattr(original_error, "sqlstate", None) == "42P01"
+            or "no such table" in str(original_error).lower()
+        )
+        if not missing_table:
+            raise
+        current_app.logger.warning(
+            "Platform-owner migration is pending; treating the account as non-owner."
+        )
+        is_platform_owner = False
     return jsonify(
         {
             "authenticated": True,
-            "user": {"id": str(user.id), "email": user.email, "display_name": user.display_name},
+            "user": {
+                "id": str(user.id),
+                "email": user.email,
+                "display_name": user.display_name,
+                "is_platform_owner": is_platform_owner,
+            },
+            "is_platform_owner": is_platform_owner,
             "companies": companies,
             "selected_company": selected_company,
+        }
+    )
+
+
+
+def _platform_deployments(target: str) -> dict:
+    """Read deployment metadata from Vercel without exposing the access token."""
+    token = current_app.config.get("VERCEL_ACCESS_TOKEN") or current_app.config.get(
+        "VERCEL_TOKEN"
+    )
+    project_id = current_app.config.get("VERCEL_PROJECT_ID")
+    team_id = current_app.config.get("VERCEL_TEAM_ID")
+    team_slug = current_app.config.get("VERCEL_TEAM_SLUG")
+    if not token or not project_id or not (team_id or team_slug):
+        return {"status": "not_configured", "items": []}
+
+    params = {"projectId": project_id, "limit": 20, "target": target}
+    if team_id:
+        params["teamId"] = team_id
+    elif team_slug:
+        params["slug"] = team_slug
+    request_url = "https://api.vercel.com/v6/deployments?" + urlencode(params)
+    request = Request(
+        request_url,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=6) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+        current_app.logger.warning("Platform owner deployment metadata is unavailable.")
+        return {"status": "unavailable", "items": []}
+
+    items = []
+    for deployment in payload.get("deployments", []):
+        hostname = deployment.get("url")
+        if not isinstance(hostname, str) or not hostname.endswith(".vercel.app"):
+            continue
+        meta = deployment.get("meta") or {}
+        items.append(
+            {
+                "id": deployment.get("uid") or deployment.get("id"),
+                "url": f"https://{hostname}",
+                "state": deployment.get("state", "UNKNOWN"),
+                "created_at": deployment.get("createdAt"),
+                "branch": meta.get("githubCommitRef"),
+                "commit": meta.get("githubCommitSha"),
+                "message": meta.get("githubCommitMessage"),
+                "environment": target,
+            }
+        )
+    return {"status": "connected", "items": items}
+
+
+UUID_REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+
+
+
+def _github_items(path: str) -> dict:
+    """Read public repository issue or pull-request metadata; never fetch source data."""
+    repository = current_app.config.get("GITHUB_REPOSITORY", "Magic255/sales-dash")
+    token = current_app.config.get("GITHUB_READ_TOKEN")
+    if not isinstance(repository, str) or not UUID_REPOSITORY.fullmatch(repository):
+        return {"status": "not_configured", "items": []}
+    request = Request(
+        f"https://api.github.com/repos/{repository}/{path}?state=open&per_page=8",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "sales-dash-platform-overview",
+            **({"Authorization": f"Bearer {token}"} if token else {}),
+        },
+    )
+    try:
+        with urlopen(request, timeout=6) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, ValueError, OSError):
+        current_app.logger.warning("Platform owner development metadata is unavailable.")
+        return {"status": "unavailable", "items": []}
+    items = []
+    for item in payload if isinstance(payload, list) else []:
+        if path == "issues" and item.get("pull_request"):
+            continue
+        if path == "pulls":
+            items.append(
+                {
+                    "number": item.get("number"),
+                    "title": item.get("title"),
+                    "url": item.get("html_url"),
+                    "branch": (item.get("head") or {}).get("ref"),
+                    "updated_at": item.get("updated_at"),
+                }
+            )
+        else:
+            items.append(
+                {
+                    "number": item.get("number"),
+                    "title": item.get("title"),
+                    "url": item.get("html_url"),
+                    "updated_at": item.get("updated_at"),
+                }
+            )
+    return {"status": "connected", "items": items}
+
+
+@auth_bp.get("/platform/overview")
+@login_required
+def platform_owner_overview(user):
+    """Return platform operations metadata only; never query tenant business records."""
+    from .models import PlatformOwner
+
+    try:
+        is_platform_owner = db.session.get(PlatformOwner, user.id) is not None
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.warning("Platform-owner grant storage is not ready.")
+        return jsonify({"error": "Platform owner service is not yet ready."}), 503
+    if not is_platform_owner:
+        return jsonify({"error": "Platform owner access required."}), 403
+
+    modules = [
+        {"name": "Customers", "category": "Business", "status": "available"},
+        {"name": "Products", "category": "Business", "status": "available"},
+        {"name": "Inventory", "category": "Operations", "status": "available"},
+        {"name": "Sales", "category": "Business", "status": "available"},
+        {"name": "Reports & analytics", "category": "Insights", "status": "available"},
+        {"name": "Team management", "category": "Administration", "status": "available"},
+        {"name": "Discount approvals", "category": "Administration", "status": "available"},
+        {"name": "Company settings", "category": "Administration", "status": "available"},
+        {"name": "Notifications", "category": "Operations", "status": "available"},
+        {"name": "Supplier management", "category": "Operations", "status": "pending"},
+        {"name": "Purchasing workflows", "category": "Operations", "status": "pending"},
+        {"name": "Platform owner dashboard", "category": "Platform", "status": "available"},
+        {
+            "name": "Vercel deployment monitoring",
+            "category": "Platform",
+            "status": "requires_configuration",
+        },
+    ]
+    try:
+        db.session.execute(text("SELECT 1"))
+        system_health = {"status": "healthy", "database": "connected"}
+    except Exception:
+        db.session.rollback()
+        system_health = {"status": "degraded", "database": "unavailable"}
+    return jsonify(
+        {
+            "modules": modules,
+            "system_health": system_health,
+            "development": {
+                "pull_requests": _github_items("pulls"),
+                "issues": _github_items("issues"),
+            },
+            "deployments": {
+                "preview": _platform_deployments("preview"),
+                "production": _platform_deployments("production"),
+            },
+            "security_boundary": (
+                "Platform oversight includes application and deployment metadata only. "
+                "Company customer, sales, inventory, and supplier records remain tenant-isolated."
+            ),
         }
     )
 
@@ -607,3 +796,4 @@ def logout():
         db.session.commit()
     session.clear()
     return jsonify({"authenticated": False})
+

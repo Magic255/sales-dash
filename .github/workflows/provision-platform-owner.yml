@@ -1,0 +1,71 @@
+name: Provision permanent platform owner
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner_email:
+        description: Email address for the permanent platform owner
+        required: true
+        type: string
+        default: adrielissagya9@gmail.com
+      display_name:
+        description: Display name for the owner account
+        required: true
+        type: string
+        default: Platform Owner
+
+permissions:
+  contents: read
+
+jobs:
+  provision:
+    name: Apply owner migration and provision account
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    concurrency:
+      group: platform-owner-provisioning
+      cancel-in-progress: false
+    env:
+      ADMIN_DATABASE_URL: \${{ secrets.ADMIN_DATABASE_URL }}
+      APP_DATABASE_URL: \${{ secrets.ADMIN_DATABASE_URL }}
+      APP_ENV: development
+      SECRET_KEY: operator-cli-only-not-used-for-web-sessions
+      RATELIMIT_STORAGE_URI: memory://
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Verify secure operator database connection
+        shell: bash
+        run: |
+          if [[ -z "\${ADMIN_DATABASE_URL}" ]]; then
+            echo "::error::Configure ADMIN_DATABASE_URL as a GitHub Actions production environment secret."
+            exit 1
+          fi
+
+      - name: Install application dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Apply pending database migrations
+        run: flask --app backend/run.py db upgrade
+
+      - name: Create permanent platform owner
+        env:
+          OWNER_EMAIL: \${{ inputs.owner_email }}
+          OWNER_DISPLAY_NAME: \${{ inputs.display_name }}
+        shell: bash
+        run: |
+          printf '%s\n%s\n' "$OWNER_EMAIL" "$OWNER_DISPLAY_NAME" \
+            | flask --app backend/run.py create-platform-owner
+
+      - name: Show secure account setup instructions
+        run: |
+          echo "Provisioning completed without generating or displaying a password."
+          echo "The owner must verify the email address, then use the existing password recovery flow to set a private password."
+          echo "No company membership or access to tenant business records was granted."

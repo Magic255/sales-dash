@@ -10,6 +10,7 @@
   <title>SALES DASH</title>
   <link rel="stylesheet" href="/static/styles.css">
   <script src="/static/workspace.js" defer></script>
+  <script src="/static/platform-dashboard.js" defer></script>
   <script src="/static/auth.js" defer></script>
   <script src="/static/pwa.js" defer></script>
 </head>
@@ -419,6 +420,47 @@
         </section>
       </section>
       </section>
+    </section>
+
+
+    <section id="platform-owner-dashboard" class="platform-owner-dashboard" hidden aria-labelledby="platform-owner-title">
+      <div class="platform-dashboard-heading">
+        <div>
+          <p class="eyebrow">GLOBAL PLATFORM OVERSIGHT</p>
+          <h2 id="platform-owner-title">Platform operations</h2>
+          <p class="panel-copy">Application modules, development progress, and Vercel deployment health. This view does not include company business records.</p>
+        </div>
+        <button id="platform-dashboard-refresh" type="button" class="secondary-button">Refresh overview</button>
+      </div>
+      <p id="platform-dashboard-message" class="form-message" role="status" aria-live="polite"></p>
+      <h3>Application categories</h3>
+      <div id="platform-module-grid" class="platform-module-grid">
+        <p class="panel-copy">Loading application modules…</p>
+      </div>
+      <section class="platform-activity-panel">
+        <h3>System health</h3>
+        <p id="platform-system-health" class="platform-security-boundary">Checking application and database health…</p>
+      </section>
+      <section class="platform-activity-panel">
+        <h3>Development activity</h3>
+        <div class="platform-development-grid">
+          <div><h4>Open pull requests</h4><div id="platform-pull-requests" class="platform-deployment-list"><p class="panel-copy">Loading pull requests…</p></div></div>
+          <div><h4>Open development issues</h4><div id="platform-open-issues" class="platform-deployment-list"><p class="panel-copy">Loading issues…</p></div></div>
+        </div>
+      </section>
+      <div class="platform-deployment-grid">
+        <section class="platform-deployment-panel">
+          <h3>Vercel preview deployments</h3>
+          <p class="panel-copy">Preview builds are kept separate from production.</p>
+          <div id="platform-preview-deployments" class="platform-deployment-list"><p class="panel-copy">Loading previews…</p></div>
+        </section>
+        <section class="platform-deployment-panel">
+          <h3>Production deployments</h3>
+          <p class="panel-copy">Live production releases only.</p>
+          <div id="platform-production-deployments" class="platform-deployment-list"><p class="panel-copy">Loading production…</p></div>
+        </section>
+      </div>
+      <p id="platform-security-boundary" class="platform-security-boundary">Tenant business data remains isolated by PostgreSQL row-level security.</p>
     </section>
 
     <section class="feature-grid" aria-label="Platform modules">

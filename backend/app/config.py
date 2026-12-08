@@ -8,6 +8,14 @@ load_dotenv()
 APP_ENV = os.environ.get("APP_ENV", "development").lower()
 
 
+def resolve_rate_limit_storage_uri():
+    """Resolve Vercel's literal $ENV_NAME alias to its server-side secret value."""
+    configured = os.environ.get("RATELIMIT_STORAGE_URI", "memory://").strip()
+    if configured.startswith("$"):
+        configured = os.environ.get(configured[1:], "memory://").strip()
+    return configured or "memory://"
+
+
 def normalize_database_url(url):
     """Select the installed psycopg 3 driver for standard Render/Postgres URLs."""
     if not url:
@@ -44,7 +52,7 @@ class Config:
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
     SESSION_REFRESH_EACH_REQUEST = False
 
-    RATELIMIT_STORAGE_URI = os.environ.get("RATELIMIT_STORAGE_URI", "memory://")
+    RATELIMIT_STORAGE_URI = resolve_rate_limit_storage_uri()
     RATELIMIT_HEADERS_ENABLED = True
 
     # Google personal Gmail uses smtp.gmail.com with STARTTLS on port 587.
@@ -58,6 +66,18 @@ class Config:
     MAIL_TIMEOUT = int(os.environ.get("MAIL_TIMEOUT", "10"))
     PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL")
     MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY")
+
+    # Read-only platform operations integrations; credentials remain server-side.
+    VERCEL_ACCESS_TOKEN = os.environ.get("VERCEL_ACCESS_TOKEN") or os.environ.get("VERCEL_TOKEN")
+    VERCEL_PROJECT_ID = os.environ.get(
+        "VERCEL_PROJECT_ID", "prj_7DThbLfawVY9ZYQckZJQom1nKkrH"
+    )
+    VERCEL_TEAM_ID = os.environ.get(
+        "VERCEL_TEAM_ID", "team_z2IsLIoKXb0OfwAp61kiqDuz"
+    )
+    VERCEL_TEAM_SLUG = os.environ.get("VERCEL_TEAM_SLUG", "magics2")
+    GITHUB_READ_TOKEN = os.environ.get("GITHUB_READ_TOKEN")
+    GITHUB_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "Magic255/sales-dash")
 
 
 class TestingConfig(Config):

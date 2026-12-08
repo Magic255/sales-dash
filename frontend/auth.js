@@ -62,6 +62,8 @@ function showLogin(message = "") {
   loginMessage.textContent = message;
   workspaceReady.hidden = true;
   auditPanel.hidden = true;
+  const ownerDashboard = document.querySelector("#platform-owner-dashboard");
+  if (ownerDashboard) ownerDashboard.hidden = true;
   document.dispatchEvent(new CustomEvent("salesdash:signed-out"));
 }
 
@@ -70,6 +72,12 @@ function showCompanies(data) {
   invitationRegistrationPanel.hidden = true;
   companyPanel.hidden = false;
   document.querySelector("#account-email").textContent = data.user.email;
+  const isPlatformOwner = Boolean(data.is_platform_owner || data.user.is_platform_owner);
+  const ownerDashboard = document.querySelector("#platform-owner-dashboard");
+  if (ownerDashboard) {
+    ownerDashboard.hidden = !isPlatformOwner;
+    if (isPlatformOwner) window.loadPlatformOwnerDashboard?.();
+  }
   companySelect.replaceChildren(new Option("Select a company", ""));
   for (const company of data.companies) {
     const option = new Option(company.name + " · " + company.role, company.id);
@@ -84,7 +92,9 @@ function showCompanies(data) {
   }
   companyMessage.textContent = data.companies.length
     ? ""
-    : "Your account has no active company access yet. Please contact your administrator.";
+    : isPlatformOwner
+      ? "Platform owner access is active. No company membership is assigned; company business records remain private."
+      : "Your account has no active company access yet. Please contact your administrator.";
   companySelect.disabled = data.companies.length === 0;
 }
 
