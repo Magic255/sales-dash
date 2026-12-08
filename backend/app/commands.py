@@ -236,11 +236,11 @@ def register_commands(app):
                 "Set ADMIN_DATABASE_URL before revoking platform-owner access."
             )
 
-        email = click.prompt("Email address whose platform-owner access will be revoked").strip().lower()
+        email = click.prompt(\n            "Email address whose platform-owner access will be revoked"\n        ).strip().lower()
         if (
             not email
             or len(email) > 320
-            or not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email)
+            or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
         ):
             raise click.ClickException("Enter a valid email address.")
 
