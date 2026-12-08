@@ -35,4 +35,4 @@ src = ["backend", "tests"]
 select = ["E", "F", "I"]
 
 [tool.vercel]
-entrypoint = "backend.run:app"
+entrypoint = "app:app"
