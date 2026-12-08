@@ -95,7 +95,13 @@ def test_company_selection_requires_login(app):
 
 
 
-def test_platform_owner_overview_is_separate_from_company_membership(app):
+def test_platform_owner_overview_is_separate_from_company_membership(app, monkeypatch):
+    from app import auth
+
+    monkeypatch.setattr(auth, "_github_items", lambda _path: {"status": "connected", "items": []})
+    monkeypatch.setattr(
+        auth, "_platform_deployments", lambda _target: {"status": "not_configured", "items": []}
+    )
     client = app.test_client()
     assert client.get("/api/auth/platform/overview").status_code == 401
 
