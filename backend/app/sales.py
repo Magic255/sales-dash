@@ -5,6 +5,7 @@ import io
 from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal, InvalidOperation
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from flask import Blueprint, Response, g, jsonify, request, session
 from sqlalchemy import func, select
@@ -1384,7 +1385,7 @@ def weekly_discount_report(_user):
     """Summarize completed-sale discount use by credited seller for one calendar week."""
     if g.company_membership.role not in {"admin", "manager"}:
         return jsonify({"error": "You are not allowed to view team discount performance."}), 403
-    today = date.today()
+    today = datetime.now(ZoneInfo("Africa/Dar_es_Salaam")).date()
     default_week_start = today - timedelta(days=today.weekday())
     try:
         week_start = date.fromisoformat(

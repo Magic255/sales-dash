@@ -1,10 +1,11 @@
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID
 
 from argon2 import PasswordHasher
 
 from app import create_app
+from app import sales as sales_routes
 from app.extensions import db
 from app.models import (
     Company,
@@ -1795,6 +1796,26 @@ def test_inventory_expiry_notifications_are_deduplicated_and_role_scoped():
         salesperson_notifications = clients["salesperson"].get("/api/notifications")
         assert salesperson_notifications.status_code == 200
         assert salesperson_notifications.json["unread_count"] == 0
+    finally:
+        with application.app_context():
+            db.session.remove()
+            db.drop_all()
+
+
+def test_weekly_discount_report_defaults_to_east_africa_week(monkeypatch):
+    application, client = make_client("admin")
+    try:
+        class FrozenDateTime:
+            @staticmethod
+            def now(tz):
+                return datetime(2026, 12, 20, 21, 30, tzinfo=timezone.utc).astimezone(tz)
+
+        monkeypatch.setattr(sales_routes, "datetime", FrozenDateTime)
+        report = client.get("/api/reports/discounts/weekly")
+        assert report.status_code == 200
+        # 21:30 UTC Sunday is already Monday in Dar es Salaam.
+        assert report.json["week_start"] == "2026-12-21"
+        assert report.json["week_end"] == "2026-12-27"
     finally:
         with application.app_context():
             db.session.remove()
