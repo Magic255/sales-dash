@@ -1293,6 +1293,7 @@ async function loadWeeklyDiscountReport() {
     textCell(row, seller.name);
     textCell(row, summary.currency);
     textCell(row, String(summary.completed_sales));
+    textCell(row, amount(summary.currency, summary.subtotal));
     textCell(row, amount(summary.currency, summary.discount_total));
     textCell(row, summary.discount_rate_percent + "%");
     textCell(row, amount(summary.currency, summary.net_sales_after_discount));
