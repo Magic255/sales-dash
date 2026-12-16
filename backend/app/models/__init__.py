@@ -173,8 +173,8 @@ class AuditLog(db.Model):
             "'supplier_approved', 'supplier_restricted', 'supplier_suspended', "
             "'supplier_rejected', 'supplier_re_review_required', "
             "'supplier_document_uploaded', 'supplier_document_rejected', "
-            "'supplier_document_downloaded', 'purchase_order_created', "
-            "'purchase_order_receipt_recorded', 'supplier_invoice_recorded', 'supplier_invoice_matched', 'supplier_credit_note_recorded', 'expense_created', 'expense_voided')",
+            "'supplier_document_downloaded', 'purchase_order_created', 'consignment_agreement_created', "
+            "'consignment_agreement_closed', 'purchase_order_receipt_recorded', 'supplier_invoice_recorded', 'supplier_invoice_matched', 'supplier_credit_note_recorded', 'expense_created', 'expense_voided')",
             name="event_type_is_supported",
         ),
         db.Index("ix_audit_logs_company_time", "company_id", "occurred_at"),
@@ -480,6 +480,68 @@ class SupplierDocument(db.Model):
 
 
 
+class SupplierConsignmentAgreement(db.Model):
+    """Company-scoped agreement defining supplier ownership of received stock."""
+
+    __tablename__ = "supplier_consignment_agreements"
+    __table_args__ = (
+        db.UniqueConstraint("company_id", "id", name="uq_supplier_consignment_agreements_company_id"),
+        db.UniqueConstraint(
+            "company_id", "supplier_id", "agreement_reference",
+            name="uq_supplier_consignment_agreement_reference",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION",
+            name="fk_consignment_agreements_supplier_same_company",
+        ),
+        db.ForeignKeyConstraint(
+            ["company_id", "created_by_user_id"],
+            ["company_memberships.company_id", "company_memberships.user_id"],
+            ondelete="NO ACTION",
+            name="fk_consignment_agreements_creator_membership",
+        ),
+        CheckConstraint(
+            "status IN ('active', 'closed')",
+            name="consignment_agreement_status_supported",
+        ),
+        CheckConstraint(
+            "length(trim(agreement_reference)) > 0",
+            name="consignment_agreement_reference_not_empty",
+        ),
+        CheckConstraint(
+            "length(currency) = 3 AND currency = upper(currency)",
+            name="consignment_agreement_currency_iso",
+        ),
+        CheckConstraint(
+            "effective_until IS NULL OR effective_until >= effective_from",
+            name="consignment_agreement_dates_valid",
+        ),
+        db.Index(
+            "ix_consignment_agreements_company_supplier_status",
+            "company_id", "supplier_id", "status",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    supplier_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    agreement_reference: Mapped[str] = mapped_column(String(120), nullable=False)
+    effective_from: Mapped[date] = mapped_column(Date, nullable=False)
+    effective_until: Mapped[date | None] = mapped_column(Date)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    payment_terms: Mapped[str | None] = mapped_column(String(500))
+    notes: Mapped[str | None] = mapped_column(String(1000))
+    status: Mapped[str] = mapped_column(
+        String(12), nullable=False, default="active", server_default="active"
+    )
+    created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class PurchaseOrder(db.Model):
     """Company-scoped purchase order issued to an approved supplier."""
 
@@ -655,6 +717,12 @@ class StockBatch(db.Model):
             name="fk_stock_batches_supplier_same_company",
         ),
         db.ForeignKeyConstraint(
+            ["company_id", "consignment_agreement_id"],
+            ["supplier_consignment_agreements.company_id", "supplier_consignment_agreements.id"],
+            ondelete="NO ACTION",
+            name="fk_stock_batches_consignment_agreement_same_company",
+        ),
+        db.ForeignKeyConstraint(
             ["company_id", "received_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
             ondelete="NO ACTION",
@@ -704,6 +772,7 @@ class StockBatch(db.Model):
     serial_reference: Mapped[str | None] = mapped_column(String(160))
     expiry_date: Mapped[date | None] = mapped_column(db.Date)
     supplier_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
+    consignment_agreement_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     supplier_name: Mapped[str | None] = mapped_column(String(160))
     supplier_invoice_reference: Mapped[str | None] = mapped_column(String(120))
     delivery_note_reference: Mapped[str | None] = mapped_column(String(120))

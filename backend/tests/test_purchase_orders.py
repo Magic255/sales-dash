@@ -498,3 +498,90 @@ def test_supplier_credit_note_reference_is_unique_per_supplier():
         with app.app_context():
             db.session.remove()
             db.drop_all()
+
+
+def test_consignment_agreement_tracks_supplier_owned_receipts_and_blocks_closed_agreement():
+    app, (company_id, supplier_id, product_id) = _app()
+    try:
+        client = app.test_client()
+        _login(client, company_id)
+        agreement_response = client.post(
+            f"/api/suppliers/{supplier_id}/consignment-agreements",
+            json={
+                "agreement_reference": "CONSIGN-SYNTH-001",
+                "effective_from": date.today().isoformat(),
+                "currency": "TZS",
+                "payment_terms": "Settle sold units monthly",
+            },
+        )
+        assert agreement_response.status_code == 201
+        agreement = agreement_response.json["item"]
+        order_response = _order(client, supplier_id, product_id, quantity="4.000")
+        assert order_response.status_code == 201
+        order = order_response.json["item"]
+        receipt = client.post(
+            f"/api/purchase-orders/{order['id']}/receipts",
+            json={
+                "delivery_note_reference": "DN-CONSIGN-001",
+                "consignment_agreement_id": agreement["id"],
+                "lines": [{
+                    "purchase_order_line_id": order["lines"][0]["id"],
+                    "quantity": "4.000",
+                    "batch_code": "BATCH-CONSIGN-001",
+                    "manufacturer_name": "Synthetic Manufacturer",
+                    "country_of_origin": "TZ",
+                }],
+            },
+        )
+        assert receipt.status_code == 201
+        stock = client.get(
+            f"/api/consignment-agreements/{agreement['id']}/stock"
+        )
+        assert stock.status_code == 200
+        assert stock.json["ownership"] == "supplier"
+        assert stock.json["totals"]["supplier_owned_on_hand"] == "4.000"
+        assert stock.json["batches"][0]["batch_code"] == "BATCH-CONSIGN-001"
+
+        closed = client.post(
+            f"/api/consignment-agreements/{agreement['id']}/close"
+        )
+        assert closed.status_code == 200
+        next_order = client.post("/api/purchase-orders", json={
+            "supplier_id": supplier_id,
+            "order_number": "PO-CONSIGN-CLOSED-001",
+            "currency": "TZS",
+            "lines": [{
+                "product_id": product_id,
+                "ordered_quantity": "1.000",
+                "unit_cost": "10.00",
+            }],
+        })
+        assert next_order.status_code == 201
+        rejected_receipt = client.post(
+            f"/api/purchase-orders/{next_order.json['item']['id']}/receipts",
+            json={
+                "delivery_note_reference": "DN-CONSIGN-CLOSED-001",
+                "consignment_agreement_id": agreement["id"],
+                "lines": [{
+                    "purchase_order_line_id": next_order.json["item"]["lines"][0]["id"],
+                    "quantity": "1.000",
+                    "batch_code": "BATCH-CONSIGN-CLOSED-001",
+                    "manufacturer_name": "Synthetic Manufacturer",
+                    "country_of_origin": "TZ",
+                }],
+            },
+        )
+        assert rejected_receipt.status_code == 400
+        assert "active consignment agreements" in rejected_receipt.json["error"]
+        with app.app_context():
+            batch = db.session.query(StockBatch).filter_by(
+                batch_code="BATCH-CONSIGN-001"
+            ).one()
+            assert batch.consignment_agreement_id is not None
+            assert db.session.query(StockBatch).filter_by(
+                batch_code="BATCH-CONSIGN-CLOSED-001"
+            ).count() == 0
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()
