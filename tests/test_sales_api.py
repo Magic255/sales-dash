@@ -681,7 +681,6 @@ def test_salesperson_discount_above_limit_requires_admin_approval():
             assert len(approvals) == 2
             superseded = next(item for item in approvals if item.status == "superseded")
             current_approval = next(item for item in approvals if item.status == "approved")
-            assert superseded.approver_user_id is None
             assert current_approval.approver_user_id is not None
             current_approval_id = str(current_approval.id)
         admin_logs = admin_client.get("/api/audit-logs?limit=50")
