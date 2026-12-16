@@ -19,6 +19,7 @@ permissions:
 jobs:
   grant-runtime-role:
     name: Verify and grant restricted app role
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 5
@@ -33,6 +34,9 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
+          ref: main
+        with:
+          ref: main
           persist-credentials: false
 
       - name: Set up Python
