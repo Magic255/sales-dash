@@ -1,16 +1,21 @@
 """Supplier consignment agreements and batch-level ownership reporting."""
-from datetime import date
-from decimal import Decimal
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
 from uuid import UUID
 
 from flask import Blueprint, jsonify, request, session
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
 from .audit import record_audit_event
 from .auth import login_required
 from .extensions import db
 from .models import (
+    ConsignmentSettlementLine,
+    ConsignmentSettlementStatement,
+    PurchaseOrderLine,
+    PurchaseOrderReceiptLine,
+    Sale,
     StockBatch,
     StockMovement,
     Supplier,
@@ -213,6 +218,22 @@ def consignment_stock_report(_user, agreement_id):
             "supplier_owned_on_hand": str(on_hand),
             "compliance_status": batch.compliance_status,
         })
+    settlement_statements = db.session.scalars(select(
+        ConsignmentSettlementStatement
+    ).where(
+        ConsignmentSettlementStatement.company_id == company_id,
+        ConsignmentSettlementStatement.agreement_id == agreement.id,
+    )).all()
+    if not settlement_statements:
+        settlement_status = "not_started"
+    elif any(item.status == "draft" for item in settlement_statements):
+        settlement_status = "review_required"
+    else:
+        settlement_status = "approved_not_paid"
+    approved_total = sum(
+        (item.total_amount for item in settlement_statements if item.status == "approved"),
+        Decimal("0.00"),
+    )
     return jsonify({
         "agreement": _agreement_json(agreement),
         "ownership": "supplier",
@@ -227,5 +248,292 @@ def consignment_stock_report(_user, agreement_id):
                 (Decimal(item["sold_quantity"]) for item in items), Decimal("0")
             )),
         },
-        "settlement_status": "not_settled",
+        "settlement_status": settlement_status,
+        "settlement_statement_count": len(settlement_statements),
+        "approved_statement_total": str(approved_total),
     })
+
+def _settlement_json(statement, include_lines=False):
+    result = {
+        "id": str(statement.id),
+        "agreement_id": str(statement.agreement_id),
+        "period_start": statement.period_start.isoformat(),
+        "period_end": statement.period_end.isoformat(),
+        "currency": statement.currency,
+        "status": statement.status,
+        "total_amount": str(statement.total_amount),
+        "created_by_user_id": str(statement.created_by_user_id),
+        "approved_by_user_id": (
+            str(statement.approved_by_user_id) if statement.approved_by_user_id else None
+        ),
+        "created_at": statement.created_at.isoformat() if statement.created_at else None,
+        "approved_at": statement.approved_at.isoformat() if statement.approved_at else None,
+    }
+    if include_lines:
+        lines = db.session.scalars(select(ConsignmentSettlementLine).where(
+            ConsignmentSettlementLine.company_id == statement.company_id,
+            ConsignmentSettlementLine.statement_id == statement.id,
+        ).order_by(ConsignmentSettlementLine.batch_id)).all()
+        result["lines"] = [{
+            "batch_id": str(line.batch_id),
+            "product_id": str(line.product_id),
+            "sold_quantity": str(line.sold_quantity),
+            "voided_quantity": str(line.voided_quantity),
+            "net_sold_quantity": str(line.sold_quantity - line.voided_quantity),
+            "unit_cost": str(line.unit_cost),
+            "line_total": str(line.line_total),
+        } for line in lines]
+    return result
+
+
+@consignment_bp.get("/consignment-agreements/<uuid:agreement_id>/settlements")
+@login_required
+@company_permission_required("manage_inventory")
+def list_consignment_settlements(_user, agreement_id):
+    company_id = _company_id()
+    agreement = db.session.scalar(select(SupplierConsignmentAgreement).where(
+        SupplierConsignmentAgreement.id == agreement_id,
+        SupplierConsignmentAgreement.company_id == company_id,
+    ))
+    if agreement is None:
+        return jsonify({"error": "Consignment agreement not found."}), 404
+    statements = db.session.scalars(select(ConsignmentSettlementStatement).where(
+        ConsignmentSettlementStatement.company_id == company_id,
+        ConsignmentSettlementStatement.agreement_id == agreement.id,
+    ).order_by(ConsignmentSettlementStatement.period_start.desc())).all()
+    return jsonify({"items": [_settlement_json(item) for item in statements]})
+
+
+@consignment_bp.post("/consignment-agreements/<uuid:agreement_id>/settlements")
+@login_required
+@company_permission_required("manage_inventory")
+def create_consignment_settlement(user, agreement_id):
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "Send a JSON object."}), 400
+    company_id = _company_id()
+    try:
+        agreement = db.session.scalar(select(SupplierConsignmentAgreement).where(
+            SupplierConsignmentAgreement.id == agreement_id,
+            SupplierConsignmentAgreement.company_id == company_id,
+        ).with_for_update())
+        if agreement is None:
+            return jsonify({"error": "Consignment agreement not found."}), 404
+        try:
+            period_start = date.fromisoformat(
+                _text(data, "period_start", 10, required=True)
+            )
+            period_end = date.fromisoformat(
+                _text(data, "period_end", 10, required=True)
+            )
+        except ValueError:
+            raise ValueError("Settlement dates must use YYYY-MM-DD.") from None
+        if period_end < period_start:
+            raise ValueError("Settlement end date cannot precede its start date.")
+        if (period_end - period_start).days > 366:
+            raise ValueError("A settlement period cannot exceed 367 calendar days.")
+        if period_end > date.today():
+            raise ValueError("A settlement period cannot end in the future.")
+        if period_start < agreement.effective_from or (
+            agreement.effective_until is not None
+            and period_end > agreement.effective_until
+        ):
+            raise ValueError("Settlement period must fall within the agreement dates.")
+
+        overlap = db.session.scalar(select(ConsignmentSettlementStatement.id).where(
+            ConsignmentSettlementStatement.company_id == company_id,
+            ConsignmentSettlementStatement.agreement_id == agreement.id,
+            ConsignmentSettlementStatement.period_start <= period_end,
+            ConsignmentSettlementStatement.period_end >= period_start,
+        ).limit(1))
+        if overlap is not None:
+            raise ValueError("This settlement period overlaps an existing statement.")
+
+        movement_rows = db.session.execute(select(
+            StockMovement.batch_id,
+            StockMovement.movement_type,
+            func.sum(StockMovement.quantity),
+        ).select_from(StockMovement).join(
+            Sale,
+            and_(
+                Sale.company_id == StockMovement.company_id,
+                Sale.sale_number == StockMovement.reference,
+            ),
+        ).join(
+            StockBatch,
+            and_(
+                StockBatch.company_id == StockMovement.company_id,
+                StockBatch.id == StockMovement.batch_id,
+            ),
+        ).where(
+            StockMovement.company_id == company_id,
+            StockBatch.consignment_agreement_id == agreement.id,
+            or_(
+                and_(
+                    StockMovement.movement_type == "sold",
+                    Sale.sale_date >= period_start,
+                    Sale.sale_date <= period_end,
+                ),
+                and_(
+                    StockMovement.movement_type == "returned",
+                    StockMovement.created_at >= datetime.combine(
+                        period_start, datetime.min.time(), timezone.utc
+                    ),
+                    StockMovement.created_at < datetime.combine(
+                        period_end + timedelta(days=1), datetime.min.time(), timezone.utc
+                    ),
+                    Sale.status == "void",
+                ),
+            ),
+        ).group_by(
+            StockMovement.batch_id,
+            StockMovement.movement_type,
+        )).all()
+
+        sold_by_batch = {}
+        voided_by_batch = {}
+        for batch_id, movement_type, quantity in movement_rows:
+            amount = Decimal(str(quantity or 0))
+            if movement_type == "sold":
+                sold_by_batch[batch_id] = sold_by_batch.get(
+                    batch_id, Decimal("0")
+                ) + amount
+            elif movement_type == "returned":
+                voided_by_batch[batch_id] = voided_by_batch.get(
+                    batch_id, Decimal("0")
+                ) + amount
+
+        batch_ids = set(sold_by_batch) | set(voided_by_batch)
+        cost_rows = db.session.execute(select(
+            PurchaseOrderReceiptLine.batch_id,
+            PurchaseOrderLine.unit_cost,
+        ).join(
+            PurchaseOrderLine,
+            and_(
+                PurchaseOrderLine.company_id == PurchaseOrderReceiptLine.company_id,
+                PurchaseOrderLine.id == PurchaseOrderReceiptLine.purchase_order_line_id,
+            ),
+        ).where(
+            PurchaseOrderReceiptLine.company_id == company_id,
+            PurchaseOrderReceiptLine.batch_id.in_(batch_ids),
+        )).all() if batch_ids else []
+        costs = {}
+        for batch_id, unit_cost in cost_rows:
+            if batch_id in costs and costs[batch_id] != Decimal(str(unit_cost)):
+                raise ValueError(
+                    "A consigned batch has conflicting receipt costs; resolve it before settlement."
+                )
+            costs[batch_id] = Decimal(str(unit_cost))
+
+        lines = []
+        total = Decimal("0.00")
+        for batch_id in sorted(batch_ids, key=str):
+            sold_quantity = sold_by_batch.get(batch_id, Decimal("0"))
+            voided_quantity = voided_by_batch.get(batch_id, Decimal("0"))
+            net_quantity = sold_quantity - voided_quantity
+            if batch_id not in costs:
+                raise ValueError(
+                    "A sold consigned batch has no matched purchase-order receipt cost."
+                )
+            unit_cost = costs[batch_id]
+            line_total = (net_quantity * unit_cost).quantize(
+                Decimal("0.01"), rounding=ROUND_HALF_UP
+            )
+            lines.append(ConsignmentSettlementLine(
+                company_id=company_id,
+                batch_id=batch_id,
+                product_id=db.session.scalar(select(StockBatch.product_id).where(
+                    StockBatch.company_id == company_id,
+                    StockBatch.id == batch_id,
+                )),
+                sold_quantity=sold_quantity,
+                voided_quantity=voided_quantity,
+                unit_cost=unit_cost,
+                line_total=line_total,
+            ))
+            total += line_total
+        if not lines:
+            raise ValueError("No completed consigned sales were found in this period.")
+
+        statement = ConsignmentSettlementStatement(
+            company_id=company_id,
+            agreement_id=agreement.id,
+            period_start=period_start,
+            period_end=period_end,
+            currency=agreement.currency,
+            status="draft",
+            total_amount=total,
+            created_by_user_id=user.id,
+        )
+        db.session.add(statement)
+        db.session.flush()
+        for line in lines:
+            line.statement_id = statement.id
+            db.session.add(line)
+        record_audit_event(
+            db.session, user.id, "consignment_settlement_statement_created",
+            company_id,
+            {
+                "statement_id": str(statement.id),
+                "agreement_id": str(agreement.id),
+                "period_start": period_start.isoformat(),
+                "period_end": period_end.isoformat(),
+                "currency": agreement.currency,
+                "total_amount": str(total),
+                "line_count": len(lines),
+            },
+        )
+        result = _settlement_json(statement, include_lines=True)
+        db.session.commit()
+    except ValueError as error:
+        db.session.rollback()
+        return jsonify({"error": str(error)}), 400
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "A settlement statement already exists for this period."}), 409
+    return jsonify({"item": result}), 201
+
+
+@consignment_bp.get("/consignment-settlements/<uuid:statement_id>")
+@login_required
+@company_permission_required("manage_inventory")
+def get_consignment_settlement(_user, statement_id):
+    company_id = _company_id()
+    statement = db.session.scalar(select(ConsignmentSettlementStatement).where(
+        ConsignmentSettlementStatement.id == statement_id,
+        ConsignmentSettlementStatement.company_id == company_id,
+    ))
+    if statement is None:
+        return jsonify({"error": "Settlement statement not found."}), 404
+    return jsonify({"item": _settlement_json(statement, include_lines=True)})
+
+
+@consignment_bp.post("/consignment-settlements/<uuid:statement_id>/approve")
+@login_required
+@company_permission_required("manage_inventory")
+def approve_consignment_settlement(user, statement_id):
+    company_id = _company_id()
+    statement = db.session.scalar(select(ConsignmentSettlementStatement).where(
+        ConsignmentSettlementStatement.id == statement_id,
+        ConsignmentSettlementStatement.company_id == company_id,
+    ).with_for_update())
+    if statement is None:
+        return jsonify({"error": "Settlement statement not found."}), 404
+    if statement.status != "draft":
+        return jsonify({"error": "Only draft settlement statements can be approved."}), 409
+    statement.status = "approved"
+    statement.approved_by_user_id = user.id
+    statement.approved_at = datetime.now(timezone.utc)
+    record_audit_event(
+        db.session, user.id, "consignment_settlement_statement_approved",
+        company_id,
+        {
+            "statement_id": str(statement.id),
+            "agreement_id": str(statement.agreement_id),
+            "total_amount": str(statement.total_amount),
+            "currency": statement.currency,
+        },
+    )
+    result = _settlement_json(statement, include_lines=True)
+    db.session.commit()
+    return jsonify({"item": result})
