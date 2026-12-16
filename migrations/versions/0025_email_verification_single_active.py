@@ -4,8 +4,9 @@ Revision ID: 0025_email_verify_one_active
 Revises: 0024_platform_owner
 """
 
-import sqlalchemy as sa
+# ruff: noqa: I001
 from alembic import op
+import sqlalchemy as sa
 
 
 revision = "0025_email_verify_one_active"
