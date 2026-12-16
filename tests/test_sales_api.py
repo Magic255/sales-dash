@@ -680,6 +680,7 @@ def test_salesperson_discount_above_limit_requires_admin_approval():
             approvals = db.session.query(DiscountApprovalRequest).all()
             assert len(approvals) == 2
             superseded = next(item for item in approvals if item.status == "superseded")
+            assert superseded.status == "superseded"
             current_approval = next(item for item in approvals if item.status == "approved")
             assert current_approval.approver_user_id is not None
             current_approval_id = str(current_approval.id)
