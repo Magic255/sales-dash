@@ -1,7 +1,7 @@
 """Add batch-level compliance quarantine and verification metadata.
 
 Revision ID: 0024_product_compliance
-Revises: 0023_expiry_alerts
+Revises: 0025_email_verify_one_active
 """
 
 # ruff: noqa: I001
@@ -9,7 +9,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "0024_product_compliance"
-down_revision = "0023_expiry_alerts"
+down_revision = "0025_email_verify_one_active"
 branch_labels = None
 depends_on = None
 
