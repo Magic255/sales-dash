@@ -111,7 +111,7 @@ def test_sign_in_company_selection_and_dashboard_controls_work_in_browser(browse
 
             expect(page.locator("#selected-company-name")).to_have_text("Browser Test Company")
             page.locator("#sales-workspace").wait_for(state="visible")
-            assert page.locator("#metric-customers").inner_text() == "0"
+            expect(page.locator("#metric-customers")).to_have_text("0")
 
             initial_analytics_requests = state["analytics_requests"]
             with page.expect_response(
