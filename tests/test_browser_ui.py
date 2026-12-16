@@ -111,7 +111,7 @@ def test_sign_in_company_selection_and_dashboard_controls_work_in_browser(browse
 
             expect(page.locator("#selected-company-name")).to_have_text("Browser Test Company")
             page.locator("#sales-workspace").wait_for(state="visible")
-            assert page.locator("#metric-customers").inner_text() == "0"
+            expect(page.locator("#metric-customers")).to_have_text("0")
 
             initial_analytics_requests = state["analytics_requests"]
             with page.expect_response(
@@ -244,6 +244,8 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
             data = {"item": product}
         elif path == "/api/products":
             data = {"items": state["products"]}
+        elif path == "/api/compliance-policies":
+            data = {"items": []}
         elif path == "/api/sales" and method == "POST":
             customer = state["customers"][0]
             product = state["products"][0]

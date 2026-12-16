@@ -66,6 +66,8 @@ class Config:
     MAIL_TIMEOUT = int(os.environ.get("MAIL_TIMEOUT", "10"))
     PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL")
     MFA_ENCRYPTION_KEY = os.environ.get("MFA_ENCRYPTION_KEY")
+    COMPLIANCE_EVIDENCE_ENCRYPTION_KEY = os.environ.get("COMPLIANCE_EVIDENCE_ENCRYPTION_KEY")
+    MAX_CONTENT_LENGTH = 9 * 1024 * 1024
 
     # Read-only platform operations integrations; credentials remain server-side.
     VERCEL_ACCESS_TOKEN = os.environ.get("VERCEL_ACCESS_TOKEN") or os.environ.get("VERCEL_TOKEN")
