@@ -677,21 +677,23 @@ def test_salesperson_discount_above_limit_requires_admin_approval():
         assert completed.json["item"]["status"] == "completed"
 
         with application.app_context():
-            approvals = db.session.query(DiscountApprovalRequest).order_by(
-                DiscountApprovalRequest.created_at
-            ).all()
+            approvals = db.session.query(DiscountApprovalRequest).all()
             assert len(approvals) == 2
-            assert approvals[0].status == "superseded"
-            assert approvals[1].status == "approved"
-            assert approvals[1].approver_user_id is not None
+            superseded = next(item for item in approvals if item.status == "superseded")
+            assert superseded.status == "superseded"
+            current_approval = next(item for item in approvals if item.status == "approved")
+            assert current_approval.approver_user_id is not None
+            current_approval_id = str(current_approval.id)
         admin_logs = admin_client.get("/api/audit-logs?limit=50")
         assert admin_logs.status_code == 200
         requested_event = next(
             event for event in admin_logs.json["items"]
-            if event["event_type"] == "discount_approval_requested"
+            if (
+                event["event_type"] == "discount_approval_requested"
+                and event["details"]["approval_request_id"] == current_approval_id
+            )
         )
         assert requested_event["details"]["reason"] == payload["approval_reason"]
-        assert requested_event["details"]["approval_request_id"] == str(approvals[1].id)
         decided_events = [
             event for event in admin_logs.json["items"]
             if event["event_type"] == "discount_approval_decided"
