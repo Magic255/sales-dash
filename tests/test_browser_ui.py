@@ -303,6 +303,7 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
                     "salesperson_percent": "5.00",
                     "manager_percent": "15.00",
                 },
+                "expiry_warning_days": 30,
             }}
         elif path == "/api/company/settings" and method == "PATCH":
             state["company_name"] = payload["name"]
@@ -313,6 +314,7 @@ def test_admin_sales_reporting_invitation_and_audit_flows_work_in_browser(browse
                     "salesperson_percent": payload["salesperson_discount_limit"],
                     "manager_percent": payload["manager_discount_limit"],
                 },
+                "expiry_warning_days": payload["expiry_warning_days"],
             }}
         elif path == "/api/team/invitations" and method == "POST":
             invitation = {
