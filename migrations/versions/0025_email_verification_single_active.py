@@ -5,7 +5,6 @@ Revises: 0024_platform_owner
 """
 
 import sqlalchemy as sa
-
 from alembic import op
 
 
