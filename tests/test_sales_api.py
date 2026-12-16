@@ -584,11 +584,23 @@ def test_salesperson_discount_above_limit_requires_admin_approval():
                 password_hash=PasswordHasher().hash("a-very-strong-test-password"),
                 email_verified=True,
             )
-            db.session.add_all([customer, product, admin])
+            manager = User(
+                email="approval-manager@example.test",
+                password_hash=PasswordHasher().hash("a-very-strong-test-password"),
+                email_verified=True,
+            )
+            db.session.add_all([customer, product, admin, manager])
             db.session.flush()
-            db.session.add(CompanyMembership(
-                user_id=admin.id, company_id=company.id, role="admin", status="active"
-            ))
+            db.session.add_all([
+                CompanyMembership(
+                    user_id=admin.id, company_id=company.id,
+                    role="admin", status="active",
+                ),
+                CompanyMembership(
+                    user_id=manager.id, company_id=company.id,
+                    role="manager", status="active",
+                ),
+            ])
             customer_id, product_id, company_id = customer.id, product.id, company.id
             db.session.commit()
 
@@ -625,18 +637,68 @@ def test_salesperson_discount_above_limit_requires_admin_approval():
         approval_id = inbox.json["items"][0]["id"]
         approved = admin_client.post(
             f"/api/discount-approvals/{approval_id}/decision",
-            json={"decision": "approve"},
+            json={
+                "decision": "approve",
+                "reason": "The documented customer retention case is acceptable.",
+            },
         )
         assert approved.status_code == 200
         assert approved.json["item"]["status"] == "approved"
+
+        manager_client = application.test_client()
+        assert manager_client.post("/api/auth/login", json={
+            "email": "approval-manager@example.test",
+            "password": "a-very-strong-test-password",
+        }).status_code == 200
+        assert manager_client.post(
+            "/api/auth/company", json={"company_id": str(company_id)}
+        ).status_code == 200
+        edited = manager_client.patch(f"/api/sales/{sale_id}", json=payload)
+        assert edited.status_code == 200
+        # Any material draft edit supersedes the prior approval and requires
+        # a fresh decision, even when the discount percentage is unchanged.
+        assert salesperson_client.post(
+            f"/api/sales/{sale_id}/complete"
+        ).status_code == 409
+        refreshed_inbox = admin_client.get("/api/discount-approvals")
+        assert refreshed_inbox.status_code == 200
+        assert len(refreshed_inbox.json["items"]) == 1
+        refreshed_approval_id = refreshed_inbox.json["items"][0]["id"]
+        reapproved = admin_client.post(
+            f"/api/discount-approvals/{refreshed_approval_id}/decision",
+            json={
+                "decision": "approve",
+                "reason": "Re-approved after the manager revised the draft.",
+            },
+        )
+        assert reapproved.status_code == 200
         completed = salesperson_client.post(f"/api/sales/{sale_id}/complete")
         assert completed.status_code == 200
         assert completed.json["item"]["status"] == "completed"
 
         with application.app_context():
-            approval = db.session.query(DiscountApprovalRequest).one()
-            assert approval.status == "approved"
-            assert approval.approver_user_id is not None
+            approvals = db.session.query(DiscountApprovalRequest).order_by(
+                DiscountApprovalRequest.created_at
+            ).all()
+            assert len(approvals) == 2
+            assert approvals[0].status == "superseded"
+            assert approvals[1].status == "approved"
+            assert approvals[1].approver_user_id is not None
+        admin_logs = admin_client.get("/api/audit-logs?limit=50")
+        assert admin_logs.status_code == 200
+        requested_event = next(
+            event for event in admin_logs.json["items"]
+            if event["event_type"] == "discount_approval_requested"
+        )
+        assert requested_event["details"]["reason"] == payload["approval_reason"]
+        assert requested_event["details"]["approval_request_id"] == str(approvals[1].id)
+        decided_events = [
+            event for event in admin_logs.json["items"]
+            if event["event_type"] == "discount_approval_decided"
+        ]
+        assert len(decided_events) == 2
+        assert all(event["details"]["decision_reason"] for event in decided_events)
+        assert all(event["details"]["approver_user_id"] for event in decided_events)
     finally:
         with application.app_context():
             db.session.remove()
