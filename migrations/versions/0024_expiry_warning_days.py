@@ -1,7 +1,7 @@
 """Add a company-level expiry warning window.
 
 Revision ID: 0024_expiry_warning_days
-Revises: 0023_expiry_alerts
+Revises: 0038_consignment_payments
 """
 
 # ruff: noqa: I001
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 
 
 revision = "0024_expiry_warning_days"
-down_revision = "0023_expiry_alerts"
+down_revision = "0038_consignment_payments"
 branch_labels = None
 depends_on = None
 
