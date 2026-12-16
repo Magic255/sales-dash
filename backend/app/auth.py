@@ -129,6 +129,13 @@ def resend_verification():
             token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
             now = datetime.now(timezone.utc)
             try:
+                # Serialize resends for this account. The partial unique index below
+                # remains the final integrity guard if another writer bypasses this path.
+                if db.session.get_bind().dialect.name == "postgresql":
+                    db.session.execute(
+                        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+                        {"lock_key": f"email-verification:{user.id}"},
+                    )
                 # A resend invalidates every earlier outstanding link for this account.
                 db.session.execute(
                     delete(EmailVerificationToken).where(

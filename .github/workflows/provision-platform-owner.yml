@@ -7,7 +7,6 @@ on:
         description: Email address for the permanent platform owner
         required: true
         type: string
-        default: adrielissangya9@gmail.com
       display_name:
         description: Display name for the owner account
         required: true
@@ -20,6 +19,7 @@ permissions:
 jobs:
   provision:
     name: Apply owner migration and provision account
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     timeout-minutes: 10
@@ -35,6 +35,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
