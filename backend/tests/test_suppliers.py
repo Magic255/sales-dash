@@ -5,7 +5,8 @@ from uuid import UUID
 from argon2 import PasswordHasher
 from cryptography.fernet import Fernet
 
-from app import create_app, suppliers as supplier_routes
+from app import create_app
+from app import suppliers as supplier_routes
 from app.extensions import db
 from app.models import Company, CompanyMembership, Product, Supplier, SupplierDocument, User
 
