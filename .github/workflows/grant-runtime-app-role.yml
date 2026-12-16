@@ -35,8 +35,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
-        with:
-          ref: main
           persist-credentials: false
 
       - name: Set up Python
