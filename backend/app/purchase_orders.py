@@ -1,6 +1,7 @@
 """Company-scoped purchase order creation and controlled partial receiving."""
 # ruff: noqa: I001
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from decimal import Decimal, InvalidOperation
 from uuid import UUID
 
@@ -25,6 +26,11 @@ from .permissions import company_permission_required
 
 
 purchase_orders_bp = Blueprint("purchase_orders", __name__, url_prefix="/api")
+EAT = ZoneInfo("Africa/Dar_es_Salaam")
+
+
+def _business_today():
+    return datetime.now(EAT).date()
 
 
 def _company_id():
@@ -66,7 +72,7 @@ def _quantity(value, field, places, allow_zero=False):
 
 
 def _approved_supplier(supplier):
-    today = date.today()
+    today = _business_today()
     return (
         supplier.status == "approved"
         and supplier.licence_valid_until is not None
