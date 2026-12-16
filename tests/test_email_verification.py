@@ -6,6 +6,7 @@ from unittest.mock import patch
 import pytest
 from argon2 import PasswordHasher
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app import create_app
 from app.email_verification import EmailVerificationToken
@@ -168,6 +169,52 @@ def test_resend_response_does_not_reveal_account_existence(verification_app):
         )
     assert known.status_code == unknown.status_code == 200
     assert known.json == unknown.json
+
+
+def test_only_one_unconsumed_verification_token_can_exist_per_user(verification_app):
+    with verification_app.app_context():
+        user = db.session.scalar(
+            select(User).where(User.email == "unverified@example.test")
+        )
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+        db.session.add(
+            EmailVerificationToken(
+                user_id=user.id,
+                token_hash="a" * 64,
+                expires_at=expires_at,
+            )
+        )
+        db.session.commit()
+
+        db.session.add(
+            EmailVerificationToken(
+                user_id=user.id,
+                token_hash="b" * 64,
+                expires_at=expires_at,
+            )
+        )
+        with pytest.raises(IntegrityError):
+            db.session.commit()
+        db.session.rollback()
+
+        existing = db.session.scalar(select(EmailVerificationToken))
+        existing.consumed_at = datetime.now(timezone.utc)
+        db.session.commit()
+        db.session.add(
+            EmailVerificationToken(
+                user_id=user.id,
+                token_hash="b" * 64,
+                expires_at=expires_at,
+            )
+        )
+        db.session.commit()
+
+        active = db.session.scalars(
+            select(EmailVerificationToken).where(
+                EmailVerificationToken.consumed_at.is_(None)
+            )
+        ).all()
+        assert len(active) == 1
 
 
 def test_postgres_restricted_role_can_issue_and_redeem_verification_token():
