@@ -1285,7 +1285,7 @@ async function loadWeeklyDiscountReport() {
     seller.by_currency.map((summary) => ({seller, summary}))
   );
   if (!rows.length) {
-    emptyRow(body, 6, "No completed sales were recorded for this week.");
+    emptyRow(body, 7, "No completed sales were recorded for this week.");
     return;
   }
   for (const {seller, summary} of rows) {
