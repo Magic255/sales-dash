@@ -4,8 +4,9 @@ Revision ID: 0025_email_verify_one_active
 Revises: 0024_platform_owner
 """
 
-from alembic import op
 import sqlalchemy as sa
+
+from alembic import op
 
 
 revision = "0025_email_verify_one_active"
