@@ -1424,7 +1424,10 @@ def create_stock_movement(user, product_id):
             if movement_type == "received" and not (
                 supplier_invoice_reference or delivery_note_reference
             ):
-                raise ValueError("A supplier invoice or delivery note reference is required.")
+                db.session.rollback()
+                return jsonify({
+                    "error": "A supplier invoice or delivery note reference is required."
+                }), 400
             raw_expiry = data.get("expiry_date")
             if raw_expiry in (None, ""):
                 expiry_date = None
