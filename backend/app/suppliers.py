@@ -2,6 +2,7 @@
 # ruff: noqa: I001
 
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo
 from uuid import UUID
 from urllib.parse import urlsplit
 
@@ -16,6 +17,11 @@ from .models import Supplier, SupplierDocument
 from .permissions import company_permission_required
 
 suppliers_bp = Blueprint("suppliers", __name__, url_prefix="/api")
+EAT = ZoneInfo("Africa/Dar_es_Salaam")
+
+
+def _business_today():
+    return datetime.now(EAT).date()
 
 
 def _company_id():
@@ -106,7 +112,7 @@ def _optional_date(value, field):
 
 def _effective_status(supplier):
     if supplier.status == "approved":
-        if supplier.licence_valid_until and supplier.licence_valid_until < date.today():
+        if supplier.licence_valid_until and supplier.licence_valid_until < _business_today():
             return "expired"
         if supplier.next_review_date and supplier.next_review_date < date.today():
             return "pending_review"
