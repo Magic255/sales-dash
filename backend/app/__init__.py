@@ -105,6 +105,7 @@ def create_app(test_config=None):
     from .auth import auth_bp
     from .company_settings import company_settings_bp
     from .consignment import consignment_bp
+    from .consignment_payments import consignment_payments_bp
     from .expenses import expenses_bp
     from .mfa import mfa_bp
     from .purchase_orders import purchase_orders_bp
@@ -117,6 +118,7 @@ def create_app(test_config=None):
     app.register_blueprint(auth_bp)
     app.register_blueprint(company_settings_bp)
     app.register_blueprint(consignment_bp)
+    app.register_blueprint(consignment_payments_bp)
     app.register_blueprint(mfa_bp)
     app.register_blueprint(expenses_bp)
     app.register_blueprint(audit_bp)
