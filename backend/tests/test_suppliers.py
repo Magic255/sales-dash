@@ -5,7 +5,7 @@ from uuid import UUID
 from argon2 import PasswordHasher
 from cryptography.fernet import Fernet
 
-from app import create_app
+from app import create_app, suppliers as supplier_routes
 from app.extensions import db
 from app.models import Company, CompanyMembership, Product, Supplier, SupplierDocument, User
 
@@ -390,3 +390,19 @@ def test_supplier_document_routes_are_owned_once_by_dedicated_blueprint():
             db.session.remove()
             db.drop_all()
 
+
+
+def test_supplier_licence_expiry_uses_east_africa_calendar(monkeypatch):
+    class FrozenDateTime:
+        @staticmethod
+        def now(tz):
+            return datetime(2026, 12, 16, 21, 30, tzinfo=timezone.utc).astimezone(tz)
+
+    monkeypatch.setattr(supplier_routes, "datetime", FrozenDateTime)
+    supplier = type("SupplierRecord", (), {
+        "status": "approved",
+        "licence_valid_until": date(2026, 12, 16),
+        "next_review_date": None,
+    })()
+    assert supplier_routes._business_today() == date(2026, 12, 17)
+    assert supplier_routes._effective_status(supplier) == "expired"
