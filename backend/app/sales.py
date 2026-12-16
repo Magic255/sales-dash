@@ -130,6 +130,7 @@ def _latest_discount_approval(sale_id, company_id):
         .where(
             DiscountApprovalRequest.sale_id == sale_id,
             DiscountApprovalRequest.company_id == company_id,
+            DiscountApprovalRequest.status != "superseded",
         )
         .order_by(
             DiscountApprovalRequest.created_at.desc(),
@@ -228,7 +229,7 @@ def _create_discount_approval_if_needed(sale, user, discount_percent, reason):
         .where(
             DiscountApprovalRequest.sale_id == sale.id,
             DiscountApprovalRequest.company_id == sale.company_id,
-            DiscountApprovalRequest.status.in_(("pending", "approved")),
+            DiscountApprovalRequest.status != "superseded",
         )
         .with_for_update()
     ).all()
