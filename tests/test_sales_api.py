@@ -4,7 +4,8 @@ from uuid import UUID
 
 from argon2 import PasswordHasher
 
-from app import create_app, sales as sales_routes
+from app import create_app
+from app import sales as sales_routes
 from app.extensions import db
 from app.models import (
     Company,
