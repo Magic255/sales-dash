@@ -29,8 +29,7 @@ def upgrade():
             nullable=False,
         ),
         sa.CheckConstraint(
-            "event_type IN ('login_succeeded', 'password_changed', "
-            "'company_selected', 'logout')",
+            "event_type IN ('login_succeeded', 'password_changed', 'company_selected', 'logout')",
             name="event_type_is_supported",
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_audit_logs")),

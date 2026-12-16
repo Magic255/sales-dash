@@ -36,39 +36,43 @@ def upgrade():
         sa.Column("licence_source_url", sa.String(length=500)),
         sa.Column("licence_valid_until", sa.Date()),
         sa.Column("next_review_date", sa.Date()),
-        sa.Column("status", sa.String(length=24), nullable=False,
-                  server_default="pending_review"),
+        sa.Column("status", sa.String(length=24), nullable=False, server_default="pending_review"),
         sa.Column("submitted_by_user_id", sa.Uuid(), nullable=False),
         sa.Column("reviewed_by_user_id", sa.Uuid()),
         sa.Column("reviewed_at", sa.DateTime(timezone=True)),
         sa.Column("review_notes", sa.String(length=1000)),
-        sa.Column("created_at", sa.DateTime(timezone=True),
-                  server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True),
-                  server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("company_id", "id", name="uq_suppliers_company_id_id"),
         sa.ForeignKeyConstraint(
-            ["company_id"], ["companies.id"],
-            ondelete="CASCADE", name="fk_suppliers_company",
+            ["company_id"],
+            ["companies.id"],
+            ondelete="CASCADE",
+            name="fk_suppliers_company",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "submitted_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_suppliers_submitter_membership",
+            ondelete="NO ACTION",
+            name="fk_suppliers_submitter_membership",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "reviewed_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_suppliers_reviewer_membership",
+            ondelete="NO ACTION",
+            name="fk_suppliers_reviewer_membership",
         ),
         sa.CheckConstraint(
             "status IN ('pending_review', 'approved', 'restricted', "
             "'suspended', 'rejected', 'expired')",
             name="supplier_status_supported",
         ),
-        sa.CheckConstraint("length(trim(legal_name)) > 0",
-                           name="supplier_legal_name_not_empty"),
+        sa.CheckConstraint("length(trim(legal_name)) > 0", name="supplier_legal_name_not_empty"),
         sa.CheckConstraint(
             "country = upper(country) AND length(country) = 2",
             name="supplier_country_iso_code",
@@ -82,17 +86,14 @@ def upgrade():
             name="supplier_licence_source_https",
         ),
     )
-    op.create_index(
-        "ix_suppliers_company_status", "suppliers", ["company_id", "status"]
-    )
+    op.create_index("ix_suppliers_company_status", "suppliers", ["company_id", "status"])
     op.create_index(
         "ix_suppliers_company_licence_expiry",
-        "suppliers", ["company_id", "licence_valid_until"],
+        "suppliers",
+        ["company_id", "licence_valid_until"],
     )
     op.execute("REVOKE ALL ON suppliers FROM sales_dash_app")
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON suppliers TO sales_dash_app"
-    )
+    op.execute("GRANT SELECT, INSERT, UPDATE ON suppliers TO sales_dash_app")
     op.execute("ALTER TABLE suppliers ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE suppliers FORCE ROW LEVEL SECURITY")
     op.execute(
@@ -156,9 +157,7 @@ def downgrade():
         "'product_compliance_evidence_downloaded', "
         "'product_compliance_not_required_release')",
     )
-    op.execute(
-        "DROP POLICY IF EXISTS suppliers_company_access ON suppliers"
-    )
+    op.execute("DROP POLICY IF EXISTS suppliers_company_access ON suppliers")
     op.execute("ALTER TABLE suppliers NO FORCE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE suppliers DISABLE ROW LEVEL SECURITY")
     op.execute("REVOKE SELECT, INSERT, UPDATE ON suppliers FROM sales_dash_app")

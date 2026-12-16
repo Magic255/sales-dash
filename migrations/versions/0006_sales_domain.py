@@ -147,25 +147,14 @@ def upgrade():
         """
     )
 
+    op.execute("CREATE INDEX ix_customers_company_name ON customers (company_id, name)")
+    op.execute("CREATE INDEX ix_products_company_name ON products (company_id, name)")
+    op.execute("CREATE INDEX ix_sales_company_date ON sales (company_id, sale_date)")
+    op.execute("CREATE INDEX ix_sales_company_customer ON sales (company_id, customer_id)")
     op.execute(
-        "CREATE INDEX ix_customers_company_name ON customers (company_id, name)"
+        "CREATE INDEX ix_sales_company_salesperson ON sales (company_id, salesperson_user_id)"
     )
-    op.execute(
-        "CREATE INDEX ix_products_company_name ON products (company_id, name)"
-    )
-    op.execute(
-        "CREATE INDEX ix_sales_company_date ON sales (company_id, sale_date)"
-    )
-    op.execute(
-        "CREATE INDEX ix_sales_company_customer ON sales (company_id, customer_id)"
-    )
-    op.execute(
-        "CREATE INDEX ix_sales_company_salesperson "
-        "ON sales (company_id, salesperson_user_id)"
-    )
-    op.execute(
-        "CREATE INDEX ix_sale_items_company_sale ON sale_items (company_id, sale_id)"
-    )
+    op.execute("CREATE INDEX ix_sale_items_company_sale ON sale_items (company_id, sale_id)")
 
     # The active transaction-local company is required for every read and write.
     for table in ("customers", "products", "sales", "sale_items"):

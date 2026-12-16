@@ -27,7 +27,5 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_constraint(
-        "uq_stock_batches_company_serial_reference", "stock_batches", type_="unique"
-    )
+    op.drop_constraint("uq_stock_batches_company_serial_reference", "stock_batches", type_="unique")
     op.drop_column("stock_batches", "serial_reference")

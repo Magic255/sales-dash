@@ -46,7 +46,5 @@ def upgrade():
 
 
 def downgrade():
-    op.execute(
-        "DROP POLICY IF EXISTS users_insert_from_company_invitation ON users"
-    )
+    op.execute("DROP POLICY IF EXISTS users_insert_from_company_invitation ON users")
     op.execute("REVOKE INSERT ON users FROM sales_dash_app")

@@ -75,20 +75,14 @@ def _https_url(value, field):
         raise ValueError(f"{field} must be an HTTPS URL.")
     value = value.strip()
     parsed = urlsplit(value)
-    if (
-        parsed.scheme != "https" or not parsed.hostname
-        or parsed.username or parsed.password
-    ):
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         raise ValueError(f"{field} must be an HTTPS URL.")
     return value
 
 
 def _territories(value):
     result = _string_list(value, "authorised_territories", upper=True)
-    if any(
-        len(code) != 2 or not code.isascii() or not code.isalpha()
-        for code in result
-    ):
+    if any(len(code) != 2 or not code.isascii() or not code.isalpha() for code in result):
         raise ValueError("Authorised territories must use two-letter ISO country codes.")
     return result
 
@@ -131,12 +125,10 @@ def _supplier_json(supplier):
         "licence_issuer": supplier.licence_issuer,
         "licence_source_url": supplier.licence_source_url,
         "licence_valid_until": (
-            supplier.licence_valid_until.isoformat()
-            if supplier.licence_valid_until else None
+            supplier.licence_valid_until.isoformat() if supplier.licence_valid_until else None
         ),
         "next_review_date": (
-            supplier.next_review_date.isoformat()
-            if supplier.next_review_date else None
+            supplier.next_review_date.isoformat() if supplier.next_review_date else None
         ),
         "status": _effective_status(supplier),
         "submitted_by_user_id": str(supplier.submitted_by_user_id),
@@ -184,9 +176,7 @@ def create_supplier(user):
             authorised_categories=_string_list(
                 data.get("authorised_categories"), "authorised_categories", lower=True
             ),
-            authorised_brands=_string_list(
-                data.get("authorised_brands"), "authorised_brands"
-            ),
+            authorised_brands=_string_list(data.get("authorised_brands"), "authorised_brands"),
             authorised_territories=_territories(data.get("authorised_territories")),
             licence_number=_text(data, "licence_number", 160),
             licence_issuer=_text(data, "licence_issuer", 180),
@@ -201,7 +191,10 @@ def create_supplier(user):
         db.session.add(item)
         db.session.flush()
         record_audit_event(
-            db.session, user.id, "supplier_created", item.company_id,
+            db.session,
+            user.id,
+            "supplier_created",
+            item.company_id,
             {"supplier_id": str(item.id), "country": item.country},
         )
         result = _supplier_json(item)
@@ -221,9 +214,9 @@ def create_supplier(user):
 def update_supplier(_user, supplier_id):
     company_id = _company_id()
     item = db.session.scalar(
-        select(Supplier).where(
-            Supplier.id == supplier_id, Supplier.company_id == company_id
-        ).with_for_update()
+        select(Supplier)
+        .where(Supplier.id == supplier_id, Supplier.company_id == company_id)
+        .with_for_update()
     )
     if item is None:
         return jsonify({"error": "Supplier not found."}), 404
@@ -231,30 +224,53 @@ def update_supplier(_user, supplier_id):
     if data is None:
         return jsonify({"error": "Send a JSON object."}), 400
     identity_fields = {
-        "legal_name", "registration_number", "tax_identifier", "country", "address",
-        "contact_name", "contact_email", "contact_phone", "authorised_categories",
-        "authorised_brands", "authorised_territories", "licence_number",
-        "licence_issuer", "licence_source_url", "licence_valid_until", "next_review_date",
+        "legal_name",
+        "registration_number",
+        "tax_identifier",
+        "country",
+        "address",
+        "contact_name",
+        "contact_email",
+        "contact_phone",
+        "authorised_categories",
+        "authorised_brands",
+        "authorised_territories",
+        "licence_number",
+        "licence_issuer",
+        "licence_source_url",
+        "licence_valid_until",
+        "next_review_date",
     }
     try:
         changed = bool(identity_fields.intersection(data))
         for key, maximum in (
-            ("legal_name", 180), ("registration_number", 120), ("tax_identifier", 120),
-            ("address", 500), ("contact_name", 160), ("contact_email", 320),
-            ("contact_phone", 40), ("licence_number", 160), ("licence_issuer", 180),
+            ("legal_name", 180),
+            ("registration_number", 120),
+            ("tax_identifier", 120),
+            ("address", 500),
+            ("contact_name", 160),
+            ("contact_email", 320),
+            ("contact_phone", 40),
+            ("licence_number", 160),
+            ("licence_issuer", 180),
             ("licence_source_url", 500),
         ):
             if key in data:
-                setattr(item, key, _text(
-                    data, key, maximum, required=(key == "legal_name"),
-                    lower=(key == "contact_email"),
-                ))
+                setattr(
+                    item,
+                    key,
+                    _text(
+                        data,
+                        key,
+                        maximum,
+                        required=(key == "legal_name"),
+                        lower=(key == "contact_email"),
+                    ),
+                )
         if "country" in data:
             item.country = _country(data["country"])
         if "licence_source_url" in data:
-            item.licence_source_url = _https_url(
-                item.licence_source_url, "Licence source URL"
-            )
+            item.licence_source_url = _https_url(item.licence_source_url, "Licence source URL")
         for key, upper, lower in (
             ("authorised_categories", False, True),
             ("authorised_brands", False, False),
@@ -268,13 +284,9 @@ def update_supplier(_user, supplier_id):
                 )
                 setattr(item, key, values)
         if "licence_valid_until" in data:
-            item.licence_valid_until = _optional_date(
-                data["licence_valid_until"], "Licence expiry"
-            )
+            item.licence_valid_until = _optional_date(data["licence_valid_until"], "Licence expiry")
         if "next_review_date" in data:
-            item.next_review_date = _optional_date(
-                data["next_review_date"], "Next review date"
-            )
+            item.next_review_date = _optional_date(data["next_review_date"], "Next review date")
         if changed:
             if item.status == "approved":
                 item.status = "pending_review"
@@ -282,7 +294,10 @@ def update_supplier(_user, supplier_id):
                 item.reviewed_at = None
                 item.review_notes = None
             record_audit_event(
-                db.session, _user.id, "supplier_re_review_required", company_id,
+                db.session,
+                _user.id,
+                "supplier_re_review_required",
+                company_id,
                 {
                     "supplier_id": str(item.id),
                     "changed_fields": sorted(identity_fields.intersection(data)),
@@ -306,16 +321,16 @@ def update_supplier(_user, supplier_id):
 def review_supplier(user, supplier_id):
     company_id = _company_id()
     item = db.session.scalar(
-        select(Supplier).where(
-            Supplier.id == supplier_id, Supplier.company_id == company_id
-        ).with_for_update()
+        select(Supplier)
+        .where(Supplier.id == supplier_id, Supplier.company_id == company_id)
+        .with_for_update()
     )
     if item is None:
         return jsonify({"error": "Supplier not found."}), 404
     if item.submitted_by_user_id == user.id:
-        return jsonify({
-            "error": "A supplier submitter cannot approve or review their own submission."
-        }), 403
+        return jsonify(
+            {"error": "A supplier submitter cannot approve or review their own submission."}
+        ), 403
     data = _json_object()
     if data is None:
         return jsonify({"error": "Send a JSON object."}), 400
@@ -336,7 +351,9 @@ def review_supplier(user, supplier_id):
             if not item.authorised_categories or not item.authorised_territories:
                 raise ValueError("At least one authorised category and territory are required.")
             clean_document_count = db.session.scalar(
-                select(db.func.count()).select_from(SupplierDocument).where(
+                select(db.func.count())
+                .select_from(SupplierDocument)
+                .where(
                     SupplierDocument.company_id == company_id,
                     SupplierDocument.supplier_id == item.id,
                     SupplierDocument.scan_status == "clean",
@@ -369,7 +386,10 @@ def review_supplier(user, supplier_id):
         item.reviewed_at = datetime.now(timezone.utc)
         item.review_notes = notes
         record_audit_event(
-            db.session, user.id, event_type, company_id,
+            db.session,
+            user.id,
+            event_type,
+            company_id,
             {"supplier_id": str(item.id), "decision": decision, "notes": notes},
         )
         db.session.flush()

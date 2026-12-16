@@ -18,8 +18,12 @@ depends_on = None
 def upgrade():
     op.add_column("stock_batches", sa.Column("supplier_id", sa.Uuid(), nullable=True))
     op.create_foreign_key(
-        "fk_stock_batches_supplier_same_company", "stock_batches", "suppliers",
-        ["company_id", "supplier_id"], ["company_id", "id"], ondelete="NO ACTION",
+        "fk_stock_batches_supplier_same_company",
+        "stock_batches",
+        "suppliers",
+        ["company_id", "supplier_id"],
+        ["company_id", "id"],
+        ondelete="NO ACTION",
     )
     op.create_table(
         "supplier_documents",
@@ -35,19 +39,24 @@ def upgrade():
         sa.Column("scan_status", sa.String(length=16), nullable=False, server_default="clean"),
         sa.Column("scanned_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True),
-            server_default=sa.func.now(), nullable=False,
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("company_id", "id", name="uq_supplier_documents_company_id"),
         sa.ForeignKeyConstraint(
-            ["company_id", "supplier_id"], ["suppliers.company_id", "suppliers.id"],
-            ondelete="NO ACTION", name="fk_supplier_documents_supplier_same_company",
+            ["company_id", "supplier_id"],
+            ["suppliers.company_id", "suppliers.id"],
+            ondelete="NO ACTION",
+            name="fk_supplier_documents_supplier_same_company",
         ),
         sa.ForeignKeyConstraint(
             ["company_id", "uploaded_by_user_id"],
             ["company_memberships.company_id", "company_memberships.user_id"],
-            ondelete="NO ACTION", name="fk_supplier_documents_uploader_membership",
+            ondelete="NO ACTION",
+            name="fk_supplier_documents_uploader_membership",
         ),
         sa.CheckConstraint(
             "content_type IN ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')",
@@ -61,7 +70,8 @@ def upgrade():
         sa.CheckConstraint("scan_status = 'clean'", name="supplier_document_must_be_clean"),
     )
     op.create_index(
-        "ix_supplier_documents_company_supplier", "supplier_documents",
+        "ix_supplier_documents_company_supplier",
+        "supplier_documents",
         ["company_id", "supplier_id", "created_at"],
     )
     op.execute("REVOKE ALL ON supplier_documents FROM sales_dash_app")
@@ -77,7 +87,8 @@ def upgrade():
     op.execute("GRANT UPDATE (supplier_id) ON stock_batches TO sales_dash_app")
     op.drop_constraint("event_type_is_supported", "audit_logs", type_="check")
     op.create_check_constraint(
-        "event_type_is_supported", "audit_logs",
+        "event_type_is_supported",
+        "audit_logs",
         "event_type IN ('login_succeeded', 'password_changed', 'company_selected', 'logout', "
         "'email_verified', 'password_reset', 'company_invitation_created', "
         "'company_invitation_accepted', 'company_invitation_revoked', 'mfa_enabled', "
@@ -103,7 +114,8 @@ def downgrade():
     )
     op.drop_constraint("event_type_is_supported", "audit_logs", type_="check")
     op.create_check_constraint(
-        "event_type_is_supported", "audit_logs",
+        "event_type_is_supported",
+        "audit_logs",
         "event_type IN ('login_succeeded', 'password_changed', 'company_selected', 'logout', "
         "'email_verified', 'password_reset', 'company_invitation_created', "
         "'company_invitation_accepted', 'company_invitation_revoked', 'mfa_enabled', "

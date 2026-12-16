@@ -90,8 +90,7 @@ def downgrade():
     op.create_check_constraint(
         "notification_type_is_supported",
         "app_notifications",
-        "notification_type IN "
-        "('discount_approval_requested', 'discount_approval_decided')",
+        "notification_type IN ('discount_approval_requested', 'discount_approval_decided')",
     )
     op.drop_constraint(
         "uq_app_notifications_recipient_dedupe",

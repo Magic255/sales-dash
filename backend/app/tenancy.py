@@ -53,9 +53,7 @@ def set_user_context(session: Session, user_id: UUID) -> User:
     return user
 
 
-def set_tenant_context(
-    session: Session, user_id: UUID, company_id: UUID
-) -> CompanyMembership:
+def set_tenant_context(session: Session, user_id: UUID, company_id: UUID) -> CompanyMembership:
     """Set a selected company only after checking active user and membership."""
     set_user_context(session, user_id)
     # Refresh membership role/status on every protected request so a role change

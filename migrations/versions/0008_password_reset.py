@@ -38,9 +38,7 @@ def upgrade():
         "password_reset_tokens",
         ["user_id", "created_at"],
     )
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON password_reset_tokens TO sales_dash_app"
-    )
+    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON password_reset_tokens TO sales_dash_app")
     op.execute("GRANT UPDATE (password_hash, auth_version, updated_at) ON users TO sales_dash_app")
     op.execute(
         """
@@ -115,9 +113,7 @@ def upgrade():
         """
     )
 
-    op.drop_constraint(
-        op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check"
-    )
+    op.drop_constraint(op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check")
     op.create_check_constraint(
         "event_type_is_supported",
         "audit_logs",
@@ -127,9 +123,7 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_constraint(
-        op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check"
-    )
+    op.drop_constraint(op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check")
     op.create_check_constraint(
         "event_type_is_supported",
         "audit_logs",
@@ -145,9 +139,7 @@ def downgrade():
         op.execute(f"DROP POLICY IF EXISTS {policy} ON password_reset_tokens")
     op.execute("ALTER TABLE password_reset_tokens NO FORCE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE password_reset_tokens DISABLE ROW LEVEL SECURITY")
-    op.execute(
-        "REVOKE SELECT, INSERT, UPDATE, DELETE ON password_reset_tokens FROM sales_dash_app"
-    )
+    op.execute("REVOKE SELECT, INSERT, UPDATE, DELETE ON password_reset_tokens FROM sales_dash_app")
     op.execute("DROP POLICY IF EXISTS users_update_own_password ON users")
     op.execute(
         "REVOKE UPDATE (password_hash, auth_version, updated_at) ON users FROM sales_dash_app"

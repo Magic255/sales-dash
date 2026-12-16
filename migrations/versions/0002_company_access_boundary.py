@@ -28,9 +28,7 @@ def upgrade():
         """
     )
     op.execute("GRANT SELECT ON users, companies, company_memberships TO sales_dash_app")
-    op.execute(
-        "CREATE INDEX ix_company_memberships_user_id ON company_memberships (user_id)"
-    )
+    op.execute("CREATE INDEX ix_company_memberships_user_id ON company_memberships (user_id)")
 
     # No context means no rows. FORCE also applies policies to the table owner;
     # PostgreSQL superusers still bypass RLS and must never be used by the app.

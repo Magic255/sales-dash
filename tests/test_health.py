@@ -164,9 +164,7 @@ def test_production_requires_explicit_app_database_url(monkeypatch):
 
 
 def test_production_rejects_non_postgres_runtime_database(monkeypatch):
-    monkeypatch.setenv(
-        "APP_DATABASE_URL", "postgresql+psycopg://runtime:secret@db/app"
-    )
+    monkeypatch.setenv("APP_DATABASE_URL", "postgresql+psycopg://runtime:secret@db/app")
 
     with pytest.raises(RuntimeError, match="Production requires APP_DATABASE_URL"):
         create_app(
@@ -206,28 +204,32 @@ def test_database_and_migrations_are_registered():
 
 def test_production_requires_supplier_document_encryption_key():
     with pytest.raises(RuntimeError, match="SUPPLIER_DOCUMENT_ENCRYPTION_KEY must be set"):
-        create_app({
-            "TESTING": True,
-            "APP_ENV": "production",
-            "SECRET_KEY": "production-test-secret",
-            "RATELIMIT_STORAGE_URI": "redis://localhost:6379/0",
-            "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode(),
-            "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": Fernet.generate_key().decode(),
-            "SUPPLIER_DOCUMENT_ENCRYPTION_KEY": None,
-            "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        })
+        create_app(
+            {
+                "TESTING": True,
+                "APP_ENV": "production",
+                "SECRET_KEY": "production-test-secret",
+                "RATELIMIT_STORAGE_URI": "redis://localhost:6379/0",
+                "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode(),
+                "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": Fernet.generate_key().decode(),
+                "SUPPLIER_DOCUMENT_ENCRYPTION_KEY": None,
+                "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            }
+        )
 
 
 def test_production_requires_distinct_supplier_document_encryption_key():
     shared_key = Fernet.generate_key().decode()
     with pytest.raises(RuntimeError, match="distinct from compliance evidence and MFA"):
-        create_app({
-            "TESTING": True,
-            "APP_ENV": "production",
-            "SECRET_KEY": "production-test-secret",
-            "RATELIMIT_STORAGE_URI": "redis://localhost:6379/0",
-            "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode(),
-            "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": shared_key,
-            "SUPPLIER_DOCUMENT_ENCRYPTION_KEY": shared_key,
-            "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        })
+        create_app(
+            {
+                "TESTING": True,
+                "APP_ENV": "production",
+                "SECRET_KEY": "production-test-secret",
+                "RATELIMIT_STORAGE_URI": "redis://localhost:6379/0",
+                "MFA_ENCRYPTION_KEY": Fernet.generate_key().decode(),
+                "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": shared_key,
+                "SUPPLIER_DOCUMENT_ENCRYPTION_KEY": shared_key,
+                "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            }
+        )

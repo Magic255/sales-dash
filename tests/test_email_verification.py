@@ -72,9 +72,7 @@ def test_verification_token_is_hashed_one_time_and_expires(verification_app):
             json={"email": " UNVERIFIED@example.test "},
         )
     assert response.status_code == 200
-    assert response.json == {
-        "message": "If the account needs verification, an email will be sent."
-    }
+    assert response.json == {"message": "If the account needs verification, an email will be sent."}
     send.assert_called_once()
     raw_token = _token_from_sent_email(send)
     token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
@@ -90,15 +88,11 @@ def test_verification_token_is_hashed_one_time_and_expires(verification_app):
         assert raw_token not in stored.token_hash
         assert stored.expires_at.replace(tzinfo=timezone.utc) > datetime.now(timezone.utc)
 
-    verified = client.post(
-        "/api/auth/verification/confirm", json={"token": raw_token}
-    )
+    verified = client.post("/api/auth/verification/confirm", json={"token": raw_token})
     assert verified.status_code == 200
     assert verified.json["email_verified"] is True
 
-    reused = client.post(
-        "/api/auth/verification/confirm", json={"token": raw_token}
-    )
+    reused = client.post("/api/auth/verification/confirm", json={"token": raw_token})
     assert reused.status_code == 400
 
     login = client.post(
@@ -126,13 +120,9 @@ def test_resending_invalidates_the_previous_link(verification_app):
         second_token = _token_from_sent_email(send)
 
     assert first_token != second_token
-    old_link = client.post(
-        "/api/auth/verification/confirm", json={"token": first_token}
-    )
+    old_link = client.post("/api/auth/verification/confirm", json={"token": first_token})
     assert old_link.status_code == 400
-    new_link = client.post(
-        "/api/auth/verification/confirm", json={"token": second_token}
-    )
+    new_link = client.post("/api/auth/verification/confirm", json={"token": second_token})
     assert new_link.status_code == 200
 
 
@@ -149,9 +139,7 @@ def test_expired_verification_token_is_rejected(verification_app):
         token.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         db.session.commit()
 
-    response = client.post(
-        "/api/auth/verification/confirm", json={"token": raw_token}
-    )
+    response = client.post("/api/auth/verification/confirm", json={"token": raw_token})
     assert response.status_code == 400
 
 
@@ -209,14 +197,10 @@ def test_postgres_restricted_role_can_issue_and_redeem_verification_token():
     try:
         client = runtime_app.test_client()
         with patch("app.email.send_email") as send:
-            issued = client.post(
-                "/api/auth/verification/resend", json={"email": email}
-            )
+            issued = client.post("/api/auth/verification/resend", json={"email": email})
         assert issued.status_code == 200
         raw_token = _token_from_sent_email(send)
-        confirmed = client.post(
-            "/api/auth/verification/confirm", json={"token": raw_token}
-        )
+        confirmed = client.post("/api/auth/verification/confirm", json={"token": raw_token})
         assert confirmed.status_code == 200
 
         with admin_app.app_context():

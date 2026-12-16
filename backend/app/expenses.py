@@ -140,13 +140,15 @@ def list_expenses(user):
     for item in items:
         if item.status == "recorded":
             totals[item.currency] = totals.get(item.currency, Decimal("0")) + item.amount
-    return jsonify({
-        "items": [_expense_json(item) for item in items],
-        "totals_by_currency": [
-            {"currency": currency_code, "amount": str(value)}
-            for currency_code, value in sorted(totals.items())
-        ],
-    })
+    return jsonify(
+        {
+            "items": [_expense_json(item) for item in items],
+            "totals_by_currency": [
+                {"currency": currency_code, "amount": str(value)}
+                for currency_code, value in sorted(totals.items())
+            ],
+        }
+    )
 
 
 @expenses_bp.post("/expenses")
@@ -168,9 +170,16 @@ def create_expense(user):
     try:
         db.session.flush()
         record_audit_event(
-            db.session, user.id, "expense_created", company_id,
-            {"expense_id": str(item.id), "category": item.category,
-             "amount": str(item.amount), "currency": item.currency},
+            db.session,
+            user.id,
+            "expense_created",
+            company_id,
+            {
+                "expense_id": str(item.id),
+                "category": item.category,
+                "amount": str(item.amount),
+                "currency": item.currency,
+            },
         )
         db.session.commit()
     except IntegrityError:
@@ -186,12 +195,14 @@ def void_expense(user, expense_id):
     data = request.get_json(silent=True)
     reason = data.get("reason") if isinstance(data, dict) else None
     if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 500:
-        return jsonify({
-            "error": "A reason of 500 characters or fewer is required to void an expense."
-        }), 400
-    item = db.session.scalar(select(Expense).where(
-        Expense.id == expense_id, Expense.company_id == _company_id()
-    ).with_for_update())
+        return jsonify(
+            {"error": "A reason of 500 characters or fewer is required to void an expense."}
+        ), 400
+    item = db.session.scalar(
+        select(Expense)
+        .where(Expense.id == expense_id, Expense.company_id == _company_id())
+        .with_for_update()
+    )
     if item is None:
         return jsonify({"error": "Expense not found."}), 404
     if item.status != "recorded":
@@ -201,7 +212,10 @@ def void_expense(user, expense_id):
     item.voided_by_user_id = user.id
     item.voided_at = datetime.now(timezone.utc)
     record_audit_event(
-        db.session, user.id, "expense_voided", item.company_id,
+        db.session,
+        user.id,
+        "expense_voided",
+        item.company_id,
         {"expense_id": str(item.id), "reason": item.void_reason},
     )
     db.session.commit()

@@ -16,8 +16,11 @@ class SalesTarget(db.Model):
     __tablename__ = "sales_targets"
     __table_args__ = (
         db.UniqueConstraint(
-            "company_id", "period_start", "target_type",
-            "salesperson_user_id", "currency",
+            "company_id",
+            "period_start",
+            "target_type",
+            "salesperson_user_id",
+            "currency",
             name="uq_sales_targets_period_owner_currency",
         ),
         db.ForeignKeyConstraint(

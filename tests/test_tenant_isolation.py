@@ -37,9 +37,7 @@ def postgres_app():
             connection.exec_driver_sql(
                 "ALTER TABLE tenant_boundary_probe ENABLE ROW LEVEL SECURITY"
             )
-            connection.exec_driver_sql(
-                "ALTER TABLE tenant_boundary_probe FORCE ROW LEVEL SECURITY"
-            )
+            connection.exec_driver_sql("ALTER TABLE tenant_boundary_probe FORCE ROW LEVEL SECURITY")
             connection.exec_driver_sql(
                 """
                 CREATE POLICY tenant_boundary_probe_company_isolation
@@ -51,9 +49,7 @@ def postgres_app():
                 )
                 """
             )
-            connection.exec_driver_sql(
-                "GRANT SELECT ON tenant_boundary_probe TO sales_dash_app"
-            )
+            connection.exec_driver_sql("GRANT SELECT ON tenant_boundary_probe TO sales_dash_app")
         yield app
         with db.engine.begin() as connection:
             connection.exec_driver_sql("DROP TABLE IF EXISTS tenant_boundary_probe")
@@ -102,9 +98,11 @@ def test_company_rows_and_tenant_records_are_isolated(postgres_app):
             with db.session.begin():
                 db.session.execute(text("SET LOCAL ROLE sales_dash_app"))
                 visible_companies = set(db.session.scalars(db.select(Company.id)).all())
-                visible_records = db.session.execute(
-                    text("SELECT payload FROM tenant_boundary_probe")
-                ).scalars().all()
+                visible_records = (
+                    db.session.execute(text("SELECT payload FROM tenant_boundary_probe"))
+                    .scalars()
+                    .all()
+                )
 
             assert visible_companies == set()
             assert visible_records == []
@@ -113,9 +111,11 @@ def test_company_rows_and_tenant_records_are_isolated(postgres_app):
                 db.session.execute(text("SET LOCAL ROLE sales_dash_app"))
                 set_tenant_context(db.session, user_id, company_a_id)
                 visible_companies = set(db.session.scalars(db.select(Company.id)).all())
-                visible_records = db.session.execute(
-                    text("SELECT payload FROM tenant_boundary_probe")
-                ).scalars().all()
+                visible_records = (
+                    db.session.execute(text("SELECT payload FROM tenant_boundary_probe"))
+                    .scalars()
+                    .all()
+                )
 
             assert visible_companies == {company_a_id}
             assert visible_records == ["Company A secret"]
@@ -196,9 +196,7 @@ def test_sales_domain_rls_filters_and_rejects_cross_company_writes(postgres_app)
         try:
             db.session.execute(text("SET LOCAL ROLE sales_dash_app"))
             set_tenant_context(db.session, user_a_id, company_a_id)
-            visible = db.session.scalars(
-                db.select(Customer.name).order_by(Customer.name)
-            ).all()
+            visible = db.session.scalars(db.select(Customer.name).order_by(Customer.name)).all()
             assert visible == ["Visible Customer"]
             db.session.commit()
 
@@ -232,8 +230,7 @@ def test_sales_domain_rls_filters_and_rejects_cross_company_writes(postgres_app)
             )
             db.session.execute(
                 text(
-                    "DELETE FROM users WHERE id IN "
-                    "(CAST(:user_a AS uuid), CAST(:user_b AS uuid))"
+                    "DELETE FROM users WHERE id IN (CAST(:user_a AS uuid), CAST(:user_b AS uuid))"
                 ),
                 {"user_a": str(user_a_id), "user_b": str(user_b_id)},
             )

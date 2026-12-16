@@ -67,20 +67,22 @@ def list_sales_targets(user):
     role = g.company_membership.role
 
     targets = db.session.scalars(
-        select(SalesTarget).where(
+        select(SalesTarget)
+        .where(
             SalesTarget.company_id == company_id,
             SalesTarget.period_start == period_start,
-        ).order_by(SalesTarget.target_type, SalesTarget.currency)
+        )
+        .order_by(SalesTarget.target_type, SalesTarget.currency)
     ).all()
     actual_rows = db.session.execute(
-        select(
-            Sale.salesperson_user_id, Sale.currency, func.sum(Sale.total_amount)
-        ).where(
+        select(Sale.salesperson_user_id, Sale.currency, func.sum(Sale.total_amount))
+        .where(
             Sale.company_id == company_id,
             Sale.status == "completed",
             Sale.sale_date >= period_start,
             Sale.sale_date < period_end,
-        ).group_by(Sale.salesperson_user_id, Sale.currency)
+        )
+        .group_by(Sale.salesperson_user_id, Sale.currency)
     ).all()
     actual_by_owner_currency = {
         (owner_id, currency): amount for owner_id, currency, amount in actual_rows
@@ -94,28 +96,29 @@ def list_sales_targets(user):
         if target.target_type != "company":
             continue
         actual = company_actual.get(target.currency, Decimal("0.00"))
-        company_targets.append({
-            "currency": target.currency,
-            "target_amount": str(target.target_amount),
-            "actual_amount": str(actual),
-            "progress_percent": str(
-                (actual / target.target_amount * 100).quantize(
-                    Decimal("0.01")
-                )
-            ),
-        })
+        company_targets.append(
+            {
+                "currency": target.currency,
+                "target_amount": str(target.target_amount),
+                "actual_amount": str(actual),
+                "progress_percent": str(
+                    (actual / target.target_amount * 100).quantize(Decimal("0.01"))
+                ),
+            }
+        )
 
     salesperson_targets = []
     visible_targets = [
-        target for target in targets
+        target
+        for target in targets
         if target.target_type == "salesperson"
         and (role in {"admin", "manager"} or target.salesperson_user_id == user.id)
     ]
     for target in visible_targets:
         member = db.session.execute(
-            select(User.display_name, User.email).join(
-                CompanyMembership, CompanyMembership.user_id == User.id
-            ).where(
+            select(User.display_name, User.email)
+            .join(CompanyMembership, CompanyMembership.user_id == User.id)
+            .where(
                 CompanyMembership.company_id == company_id,
                 CompanyMembership.user_id == target.salesperson_user_id,
                 CompanyMembership.status == "active",
@@ -126,41 +129,44 @@ def list_sales_targets(user):
         actual = actual_by_owner_currency.get(
             (target.salesperson_user_id, target.currency), Decimal("0.00")
         )
-        salesperson_targets.append({
-            "user_id": str(target.salesperson_user_id),
-            "name": member.display_name or member.email,
-            "currency": target.currency,
-            "target_amount": str(target.target_amount),
-            "actual_amount": str(actual),
-            "progress_percent": str(
-                (actual / target.target_amount * 100).quantize(
-                    Decimal("0.01")
-                )
-            ),
-        })
+        salesperson_targets.append(
+            {
+                "user_id": str(target.salesperson_user_id),
+                "name": member.display_name or member.email,
+                "currency": target.currency,
+                "target_amount": str(target.target_amount),
+                "actual_amount": str(actual),
+                "progress_percent": str(
+                    (actual / target.target_amount * 100).quantize(Decimal("0.01"))
+                ),
+            }
+        )
 
     salespeople = []
     if role in {"admin", "manager"}:
         members = db.session.execute(
-            select(User.id, User.display_name, User.email).join(
-                CompanyMembership, CompanyMembership.user_id == User.id
-            ).where(
+            select(User.id, User.display_name, User.email)
+            .join(CompanyMembership, CompanyMembership.user_id == User.id)
+            .where(
                 CompanyMembership.company_id == company_id,
                 CompanyMembership.status == "active",
                 CompanyMembership.role == "salesperson",
-            ).order_by(User.email)
+            )
+            .order_by(User.email)
         ).all()
         salespeople = [
             {"user_id": str(member.id), "name": member.display_name or member.email}
             for member in members
         ]
 
-    return jsonify({
-        "month": period_start.strftime("%Y-%m"),
-        "company_targets": company_targets,
-        "salesperson_targets": salesperson_targets,
-        "salespeople": salespeople,
-    })
+    return jsonify(
+        {
+            "month": period_start.strftime("%Y-%m"),
+            "company_targets": company_targets,
+            "salesperson_targets": salesperson_targets,
+            "salespeople": salespeople,
+        }
+    )
 
 
 @targets_bp.put("/sales-targets")
@@ -185,31 +191,33 @@ def save_sales_target(user):
         salesperson_id = None
         if target_type == "salesperson":
             salesperson_id = UUID(str(data.get("salesperson_user_id", "")))
-            membership = db.session.scalar(select(CompanyMembership).where(
-                CompanyMembership.company_id == _company_id(),
-                CompanyMembership.user_id == salesperson_id,
-                CompanyMembership.role == "salesperson",
-                CompanyMembership.status == "active",
-            ))
+            membership = db.session.scalar(
+                select(CompanyMembership).where(
+                    CompanyMembership.company_id == _company_id(),
+                    CompanyMembership.user_id == salesperson_id,
+                    CompanyMembership.role == "salesperson",
+                    CompanyMembership.status == "active",
+                )
+            )
             if membership is None:
                 raise ValueError("Choose an active salesperson in this company.")
         elif data.get("salesperson_user_id") not in (None, ""):
             raise ValueError("Company targets do not have a salesperson.")
     except (ValueError, TypeError):
-        return jsonify({
-            "error": (
-                "Check the month, target type, salesperson, currency and amount."
-            )
-        }), 400
+        return jsonify(
+            {"error": ("Check the month, target type, salesperson, currency and amount.")}
+        ), 400
 
     company_id = _company_id()
-    target = db.session.scalar(select(SalesTarget).where(
-        SalesTarget.company_id == company_id,
-        SalesTarget.period_start == period_start,
-        SalesTarget.target_type == target_type,
-        SalesTarget.salesperson_user_id == salesperson_id,
-        SalesTarget.currency == currency,
-    ))
+    target = db.session.scalar(
+        select(SalesTarget).where(
+            SalesTarget.company_id == company_id,
+            SalesTarget.period_start == period_start,
+            SalesTarget.target_type == target_type,
+            SalesTarget.salesperson_user_id == salesperson_id,
+            SalesTarget.currency == currency,
+        )
+    )
     if target is None:
         target = SalesTarget(
             company_id=company_id,
@@ -228,13 +236,15 @@ def save_sales_target(user):
         db.session.rollback()
         return jsonify({"error": "The target could not be saved. Refresh and try again."}), 409
 
-    return jsonify({
-        "message": "Monthly target saved.",
-        "item": {
-            "month": period_start.strftime("%Y-%m"),
-            "target_type": target_type,
-            "salesperson_user_id": str(salesperson_id) if salesperson_id else None,
-            "currency": currency,
-            "target_amount": str(target_amount),
-        },
-    })
+    return jsonify(
+        {
+            "message": "Monthly target saved.",
+            "item": {
+                "month": period_start.strftime("%Y-%m"),
+                "target_type": target_type,
+                "salesperson_user_id": str(salesperson_id) if salesperson_id else None,
+                "currency": currency,
+                "target_amount": str(target_amount),
+            },
+        }
+    )

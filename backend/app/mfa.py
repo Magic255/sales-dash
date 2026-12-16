@@ -34,9 +34,7 @@ def _cipher() -> Fernet:
 
 
 def _credential(user_id: UUID):
-    return db.session.scalar(
-        select(MfaCredential).where(MfaCredential.user_id == user_id)
-    )
+    return db.session.scalar(select(MfaCredential).where(MfaCredential.user_id == user_id))
 
 
 def is_mfa_enabled(user_id: UUID) -> bool:
@@ -139,9 +137,7 @@ def begin_mfa_setup(user):
         if existing:
             existing.secret_ciphertext = encrypted
         else:
-            db.session.add(
-                MfaCredential(user_id=user.id, secret_ciphertext=encrypted)
-            )
+            db.session.add(MfaCredential(user_id=user.id, secret_ciphertext=encrypted))
         db.session.commit()
     except RuntimeError:
         db.session.rollback()
@@ -154,16 +150,13 @@ def begin_mfa_setup(user):
         current_app.logger.warning("MFA setup could not be started.")
         return jsonify({"error": "MFA setup could not be started. Try again."}), 503
 
-    uri = pyotp.TOTP(secret).provisioning_uri(
-        name=account_email, issuer_name="SALES DASH"
-    )
+    uri = pyotp.TOTP(secret).provisioning_uri(name=account_email, issuer_name="SALES DASH")
     return jsonify(
         {
             "secret": secret,
             "provisioning_uri": uri,
             "message": (
-                "Add this account to your authenticator app, then confirm "
-                "with its six-digit code."
+                "Add this account to your authenticator app, then confirm with its six-digit code."
             ),
         }
     )
@@ -195,9 +188,7 @@ def confirm_mfa_setup(user):
     credential.last_used_step = matched_step
     recovery_codes = [secrets.token_hex(16).upper() for _ in range(10)]
     credential.enabled_at = datetime.now(timezone.utc)
-    db.session.execute(
-        delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id)
-    )
+    db.session.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
     db.session.add_all(
         MfaRecoveryCode(
             user_id=user.id,
@@ -218,12 +209,11 @@ def confirm_mfa_setup(user):
         {
             "enabled": True,
             "recovery_codes": [
-                "-".join(value[index:index + 8] for index in range(0, 32, 8))
+                "-".join(value[index: index + 8] for index in range(0, 32, 8))
                 for value in recovery_codes
             ],
             "message": (
-                "MFA is enabled. Save these recovery codes now; "
-                "they will not be shown again."
+                "MFA is enabled. Save these recovery codes now; they will not be shown again."
             ),
         }
     )
@@ -266,9 +256,7 @@ def disable_mfa(user):
         return jsonify({"error": "Authenticator or recovery code is incorrect."}), 403
 
     db.session.delete(credential)
-    db.session.execute(
-        delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id)
-    )
+    db.session.execute(delete(MfaRecoveryCode).where(MfaRecoveryCode.user_id == user.id))
     user.auth_version += 1
     from .audit import record_audit_event
 

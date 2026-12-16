@@ -9,14 +9,16 @@ from app.models import Company, CompanyMembership, User
 
 def make_provisioning_app(tmp_path):
     database_url = f"sqlite:///{tmp_path / 'provisioning.sqlite'}"
-    application = create_app({
-        "TESTING": True,
-        "SECRET_KEY": "operator-provisioning-test-secret",
-        "SQLALCHEMY_DATABASE_URI": database_url,
-        "ADMIN_DATABASE_URL": database_url,
-        "WTF_CSRF_ENABLED": False,
-        "RATELIMIT_ENABLED": False,
-    })
+    application = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "operator-provisioning-test-secret",
+            "SQLALCHEMY_DATABASE_URI": database_url,
+            "ADMIN_DATABASE_URL": database_url,
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+        }
+    )
     with application.app_context():
         db.create_all()
     return application
@@ -33,15 +35,11 @@ def test_create_user_provisions_unverified_account_without_company_access(tmp_pa
         assert "Email verification is still required" in result.output
         assert "no company access yet" in result.output.lower()
         with application.app_context():
-            user = db.session.scalar(
-                select(User).where(User.email == "new-user@example.test")
-            )
+            user = db.session.scalar(select(User).where(User.email == "new-user@example.test"))
             assert user is not None
             assert user.email_verified is False
             assert user.password_hash
-            assert db.session.query(CompanyMembership).filter_by(
-                user_id=user.id
-            ).count() == 0
+            assert db.session.query(CompanyMembership).filter_by(user_id=user.id).count() == 0
     finally:
         with application.app_context():
             db.session.remove()
@@ -52,12 +50,14 @@ def test_create_user_rejects_duplicate_email(tmp_path):
     application = make_provisioning_app(tmp_path)
     try:
         with application.app_context():
-            db.session.add(User(
-                email="existing@example.test",
-                display_name="Existing",
-                password_hash="already-hashed",
-                email_verified=True,
-            ))
+            db.session.add(
+                User(
+                    email="existing@example.test",
+                    display_name="Existing",
+                    password_hash="already-hashed",
+                    email_verified=True,
+                )
+            )
             db.session.commit()
         result = application.test_cli_runner().invoke(
             args=["create-user"],
@@ -76,13 +76,15 @@ def test_create_company_grants_admin_membership_to_verified_user(tmp_path):
     user_id = uuid4()
     try:
         with application.app_context():
-            db.session.add(User(
-                id=user_id,
-                email="verified-admin@example.test",
-                display_name="Verified Admin",
-                password_hash="already-hashed",
-                email_verified=True,
-            ))
+            db.session.add(
+                User(
+                    id=user_id,
+                    email="verified-admin@example.test",
+                    display_name="Verified Admin",
+                    password_hash="already-hashed",
+                    email_verified=True,
+                )
+            )
             db.session.commit()
         result = application.test_cli_runner().invoke(
             args=["create-company"],
@@ -91,13 +93,9 @@ def test_create_company_grants_admin_membership_to_verified_user(tmp_path):
         assert result.exit_code == 0
         assert "Company New Company created" in result.output
         with application.app_context():
-            company = db.session.scalar(
-                select(Company).where(Company.name == "New Company")
-            )
+            company = db.session.scalar(select(Company).where(Company.name == "New Company"))
             assert company is not None
-            membership = db.session.get(
-                CompanyMembership, (company.id, user_id)
-            )
+            membership = db.session.get(CompanyMembership, (company.id, user_id))
             assert membership.role == "admin"
             assert membership.status == "active"
     finally:
@@ -110,12 +108,14 @@ def test_create_company_rejects_unverified_account(tmp_path):
     application = make_provisioning_app(tmp_path)
     try:
         with application.app_context():
-            db.session.add(User(
-                email="unverified-admin@example.test",
-                display_name="Unverified",
-                password_hash="already-hashed",
-                email_verified=False,
-            ))
+            db.session.add(
+                User(
+                    email="unverified-admin@example.test",
+                    display_name="Unverified",
+                    password_hash="already-hashed",
+                    email_verified=False,
+                )
+            )
             db.session.commit()
         result = application.test_cli_runner().invoke(
             args=["create-company"],

@@ -27,12 +27,15 @@ def upgrade():
         sa.Column("message", sa.String(length=500), nullable=False),
         sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True),
-            server_default=sa.func.now(), nullable=False,
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.func.now(),
+            nullable=False,
         ),
         sa.PrimaryKeyConstraint("id"),
         sa.ForeignKeyConstraint(
-            ["company_id"], ["companies.id"],
+            ["company_id"],
+            ["companies.id"],
             name="fk_app_notifications_company_id_companies",
             ondelete="CASCADE",
         ),
@@ -126,23 +129,13 @@ def upgrade():
 
 
 def downgrade():
-    op.execute(
-        "DROP POLICY IF EXISTS app_notifications_recipient_update ON app_notifications"
-    )
-    op.execute(
-        "DROP POLICY IF EXISTS app_notifications_company_insert ON app_notifications"
-    )
-    op.execute(
-        "DROP POLICY IF EXISTS app_notifications_recipient_select ON app_notifications"
-    )
-    op.execute(
-        "DROP POLICY IF EXISTS memberships_read_company_admins ON company_memberships"
-    )
+    op.execute("DROP POLICY IF EXISTS app_notifications_recipient_update ON app_notifications")
+    op.execute("DROP POLICY IF EXISTS app_notifications_company_insert ON app_notifications")
+    op.execute("DROP POLICY IF EXISTS app_notifications_recipient_select ON app_notifications")
+    op.execute("DROP POLICY IF EXISTS memberships_read_company_admins ON company_memberships")
     op.execute("ALTER TABLE app_notifications NO FORCE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE app_notifications DISABLE ROW LEVEL SECURITY")
     op.execute("REVOKE UPDATE (read_at) ON app_notifications FROM sales_dash_app")
     op.execute("REVOKE SELECT, INSERT ON app_notifications FROM sales_dash_app")
-    op.drop_index(
-        "ix_app_notifications_recipient_unread", table_name="app_notifications"
-    )
+    op.drop_index("ix_app_notifications_recipient_unread", table_name="app_notifications")
     op.drop_table("app_notifications")

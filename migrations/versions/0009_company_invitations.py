@@ -28,8 +28,7 @@ def upgrade():
         sa.Column("accepted_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
-            "created_at", sa.DateTime(timezone=True),
-            server_default=sa.func.now(), nullable=False
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(["invited_by_user_id"], ["users.id"], ondelete="CASCADE"),
@@ -49,9 +48,7 @@ def upgrade():
         "company_invitations",
         ["company_id", "invited_email"],
     )
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON company_invitations TO sales_dash_app"
-    )
+    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON company_invitations TO sales_dash_app")
     op.execute("ALTER TABLE company_invitations ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE company_invitations FORCE ROW LEVEL SECURITY")
     op.execute(
@@ -122,9 +119,7 @@ def upgrade():
         """
     )
 
-    op.drop_constraint(
-        op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check"
-    )
+    op.drop_constraint(op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check")
     op.create_check_constraint(
         "event_type_is_supported",
         "audit_logs",
@@ -135,18 +130,14 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_constraint(
-        op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check"
-    )
+    op.drop_constraint(op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check")
     op.create_check_constraint(
         "event_type_is_supported",
         "audit_logs",
         "event_type IN ('login_succeeded', 'password_changed', 'company_selected', "
         "'logout', 'email_verified', 'password_reset')",
     )
-    op.execute(
-        "DROP POLICY IF EXISTS memberships_insert_from_invitation ON company_memberships"
-    )
+    op.execute("DROP POLICY IF EXISTS memberships_insert_from_invitation ON company_memberships")
     op.execute("REVOKE INSERT ON company_memberships FROM sales_dash_app")
     for policy in (
         "company_invitations_delete",
@@ -157,10 +148,6 @@ def downgrade():
         op.execute(f"DROP POLICY IF EXISTS {policy} ON company_invitations")
     op.execute("ALTER TABLE company_invitations NO FORCE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE company_invitations DISABLE ROW LEVEL SECURITY")
-    op.execute(
-        "REVOKE SELECT, INSERT, UPDATE, DELETE ON company_invitations FROM sales_dash_app"
-    )
-    op.drop_index(
-        "ix_company_invitations_company_email", table_name="company_invitations"
-    )
+    op.execute("REVOKE SELECT, INSERT, UPDATE, DELETE ON company_invitations FROM sales_dash_app")
+    op.drop_index("ix_company_invitations_company_email", table_name="company_invitations")
     op.drop_table("company_invitations")

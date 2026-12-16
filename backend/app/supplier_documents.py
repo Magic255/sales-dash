@@ -55,7 +55,7 @@ def _clamav_scan(data):
             connection.settimeout(timeout)
             connection.sendall(b"nINSTREAM\n")
             for offset in range(0, len(data), CHUNK_BYTES):
-                chunk = data[offset:offset + CHUNK_BYTES]
+                chunk = data[offset: offset + CHUNK_BYTES]
                 connection.sendall(struct.pack("!I", len(chunk)))
                 connection.sendall(chunk)
             connection.sendall(struct.pack("!I", 0))
@@ -109,9 +109,7 @@ def _document_json(document):
 def upload_supplier_document(user, supplier_id):
     company_id = _company_id()
     supplier = db.session.scalar(
-        select(Supplier).where(
-            Supplier.id == supplier_id, Supplier.company_id == company_id
-        )
+        select(Supplier).where(Supplier.id == supplier_id, Supplier.company_id == company_id)
     )
     if supplier is None:
         return jsonify({"error": "Supplier not found."}), 404
@@ -128,9 +126,9 @@ def upload_supplier_document(user, supplier_id):
 
     detected_type = _detected_content_type(raw)
     if detected_type is None:
-        return jsonify({
-            "error": "Only valid PDF, JPEG, PNG, and WebP documents are accepted."
-        }), 400
+        return jsonify(
+            {"error": "Only valid PDF, JPEG, PNG, and WebP documents are accepted."}
+        ), 400
     if uploaded.mimetype != detected_type:
         return jsonify({"error": "The file content does not match its declared media type."}), 400
 
@@ -143,7 +141,10 @@ def upload_supplier_document(user, supplier_id):
         scan_status = _clamav_scan(raw)
         if scan_status != "clean":
             record_audit_event(
-                db.session, user.id, "supplier_document_rejected", company_id,
+                db.session,
+                user.id,
+                "supplier_document_rejected",
+                company_id,
                 {"supplier_id": str(supplier.id), "reason": "malware_detected"},
             )
             db.session.commit()
@@ -164,7 +165,10 @@ def upload_supplier_document(user, supplier_id):
         db.session.add(document)
         db.session.flush()
         record_audit_event(
-            db.session, user.id, "supplier_document_uploaded", company_id,
+            db.session,
+            user.id,
+            "supplier_document_uploaded",
+            company_id,
             {
                 "supplier_id": str(supplier.id),
                 "document_id": str(document.id),
@@ -190,17 +194,18 @@ def upload_supplier_document(user, supplier_id):
 def list_supplier_documents(_user, supplier_id):
     company_id = _company_id()
     supplier = db.session.scalar(
-        select(Supplier.id).where(
-            Supplier.id == supplier_id, Supplier.company_id == company_id
-        )
+        select(Supplier.id).where(Supplier.id == supplier_id, Supplier.company_id == company_id)
     )
     if supplier is None:
         return jsonify({"error": "Supplier not found."}), 404
     rows = db.session.scalars(
-        select(SupplierDocument).where(
+        select(SupplierDocument)
+        .where(
             SupplierDocument.company_id == company_id,
             SupplierDocument.supplier_id == supplier_id,
-        ).order_by(SupplierDocument.created_at.desc()).limit(100)
+        )
+        .order_by(SupplierDocument.created_at.desc())
+        .limit(100)
     ).all()
     return jsonify({"items": [_document_json(row) for row in rows]})
 
@@ -229,7 +234,10 @@ def download_supplier_document(user, supplier_id, document_id):
         return jsonify({"error": "Supplier document integrity verification failed."}), 503
 
     record_audit_event(
-        db.session, user.id, "supplier_document_downloaded", company_id,
+        db.session,
+        user.id,
+        "supplier_document_downloaded",
+        company_id,
         {"supplier_id": str(supplier_id), "document_id": str(document.id)},
     )
     db.session.commit()

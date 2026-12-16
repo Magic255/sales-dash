@@ -79,15 +79,21 @@ def test_password_reset_request_is_generic_and_stores_only_hash(reset_app):
 def test_password_reset_is_one_time_and_revokes_existing_sessions(reset_app):
     client = reset_app.test_client()
     old_password = "original-strong-password"
-    assert client.post(
-        "/api/auth/login",
-        json={"email": "reset@example.test", "password": old_password},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "reset@example.test", "password": old_password},
+        ).status_code
+        == 200
+    )
     other_session = reset_app.test_client()
-    assert other_session.post(
-        "/api/auth/login",
-        json={"email": "reset@example.test", "password": old_password},
-    ).status_code == 200
+    assert (
+        other_session.post(
+            "/api/auth/login",
+            json={"email": "reset@example.test", "password": old_password},
+        ).status_code
+        == 200
+    )
 
     with patch("app.email.send_email") as send:
         requested = client.post(
@@ -109,14 +115,20 @@ def test_password_reset_is_one_time_and_revokes_existing_sessions(reset_app):
         json={"token": token, "new_password": "another-new-strong-password"},
     )
     assert reused.status_code == 400
-    assert client.post(
-        "/api/auth/login",
-        json={"email": "reset@example.test", "password": old_password},
-    ).status_code == 401
-    assert client.post(
-        "/api/auth/login",
-        json={"email": "reset@example.test", "password": "brand-new-strong-password"},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "reset@example.test", "password": old_password},
+        ).status_code
+        == 401
+    )
+    assert (
+        client.post(
+            "/api/auth/login",
+            json={"email": "reset@example.test", "password": "brand-new-strong-password"},
+        ).status_code
+        == 200
+    )
 
 
 def test_resending_password_reset_invalidates_previous_token(reset_app):
@@ -127,14 +139,20 @@ def test_resending_password_reset_invalidates_previous_token(reset_app):
         client.post("/api/auth/password/reset/request", json={"email": "reset@example.test"})
         second = _token_from_email(send)
     assert first != second
-    assert client.post(
-        "/api/auth/password/reset/confirm",
-        json={"token": first, "new_password": "new-password-should-not-work"},
-    ).status_code == 400
-    assert client.post(
-        "/api/auth/password/reset/confirm",
-        json={"token": second, "new_password": "new-password-should-work"},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/auth/password/reset/confirm",
+            json={"token": first, "new_password": "new-password-should-not-work"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/auth/password/reset/confirm",
+            json={"token": second, "new_password": "new-password-should-work"},
+        ).status_code
+        == 200
+    )
 
 
 def test_only_one_unconsumed_reset_token_can_exist_per_account(reset_app):
@@ -198,10 +216,13 @@ def test_expired_password_reset_token_is_rejected(reset_app):
 def test_password_reset_rejects_short_password_and_malformed_body(reset_app):
     client = reset_app.test_client()
     assert client.post("/api/auth/password/reset/confirm", json=[]).status_code == 400
-    assert client.post(
-        "/api/auth/password/reset/confirm",
-        json={"token": "a" * 40, "new_password": "short"},
-    ).status_code == 400
+    assert (
+        client.post(
+            "/api/auth/password/reset/confirm",
+            json={"token": "a" * 40, "new_password": "short"},
+        ).status_code
+        == 400
+    )
 
 
 def test_password_reset_requires_verified_active_account(reset_app):
@@ -255,9 +276,7 @@ def test_postgres_restricted_runtime_role_can_reset_password():
     try:
         client = runtime_app.test_client()
         with patch("app.email.send_email") as send:
-            issued = client.post(
-                "/api/auth/password/reset/request", json={"email": email}
-            )
+            issued = client.post("/api/auth/password/reset/request", json={"email": email})
         assert issued.status_code == 200
         token = _token_from_email(send)
         changed = client.post(
@@ -267,9 +286,7 @@ def test_postgres_restricted_runtime_role_can_reset_password():
         assert changed.status_code == 200
         with admin_app.app_context():
             refreshed = db.session.get(User, user_id)
-            assert PasswordHasher().verify(
-                refreshed.password_hash, "brand-new-strong-password"
-            )
+            assert PasswordHasher().verify(refreshed.password_hash, "brand-new-strong-password")
     finally:
         with admin_app.app_context():
             db.session.execute(db.delete(User).where(User.id == user_id))

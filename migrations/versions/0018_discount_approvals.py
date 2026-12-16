@@ -19,23 +19,29 @@ def upgrade():
     op.add_column(
         "companies",
         sa.Column(
-            "salesperson_discount_limit", sa.Numeric(5, 2),
-            nullable=False, server_default="5.00",
+            "salesperson_discount_limit",
+            sa.Numeric(5, 2),
+            nullable=False,
+            server_default="5.00",
         ),
     )
     op.add_column(
         "companies",
         sa.Column(
-            "manager_discount_limit", sa.Numeric(5, 2),
-            nullable=False, server_default="15.00",
+            "manager_discount_limit",
+            sa.Numeric(5, 2),
+            nullable=False,
+            server_default="15.00",
         ),
     )
     op.create_check_constraint(
-        "salesperson_discount_limit_range", "companies",
+        "salesperson_discount_limit_range",
+        "companies",
         "salesperson_discount_limit >= 0 AND salesperson_discount_limit <= 100",
     )
     op.create_check_constraint(
-        "manager_discount_limit_range", "companies",
+        "manager_discount_limit_range",
+        "companies",
         "manager_discount_limit >= 0 AND manager_discount_limit <= 100",
     )
     op.execute(
@@ -83,9 +89,7 @@ def upgrade():
         "CREATE INDEX ix_discount_approvals_sale_created "
         "ON discount_approval_requests (company_id, sale_id, created_at)"
     )
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON discount_approval_requests TO sales_dash_app"
-    )
+    op.execute("GRANT SELECT, INSERT, UPDATE ON discount_approval_requests TO sales_dash_app")
     op.execute("ALTER TABLE discount_approval_requests ENABLE ROW LEVEL SECURITY")
     op.execute("ALTER TABLE discount_approval_requests FORCE ROW LEVEL SECURITY")
     op.execute(

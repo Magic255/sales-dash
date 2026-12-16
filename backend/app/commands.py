@@ -68,26 +68,17 @@ def register_commands(app):
         click.echo(f"Administrator created for {email} in {company_name}.")
         click.echo("The administrator can now sign in and select this company.")
 
-
     @app.cli.command("create-user")
     def create_user():
         """Provision an unverified global account without granting company access."""
         admin_url = app.config.get("ADMIN_DATABASE_URL")
         if not admin_url:
-            raise click.ClickException(
-                "Set ADMIN_DATABASE_URL before provisioning an account."
-            )
+            raise click.ClickException("Set ADMIN_DATABASE_URL before provisioning an account.")
 
         email = click.prompt("User email").strip().lower()
-        if (
-            not email
-            or len(email) > 320
-            or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email)
-        ):
+        if not email or len(email) > 320 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
             raise click.ClickException("Enter a valid email address.")
-        display_name = click.prompt(
-            "Display name", default=email.split("@", 1)[0]
-        ).strip()
+        display_name = click.prompt("Display name", default=email.split("@", 1)[0]).strip()
         if not display_name or len(display_name) > 120:
             raise click.ClickException("Display name must contain 1 to 120 characters.")
 
@@ -121,9 +112,7 @@ def register_commands(app):
         """Create a company and grant its administrator role to a verified account."""
         admin_url = app.config.get("ADMIN_DATABASE_URL")
         if not admin_url:
-            raise click.ClickException(
-                "Set ADMIN_DATABASE_URL before creating a company."
-            )
+            raise click.ClickException("Set ADMIN_DATABASE_URL before creating a company.")
 
         email = click.prompt("Existing verified administrator email").strip().lower()
         if not email or len(email) > 320 or "@" not in email:

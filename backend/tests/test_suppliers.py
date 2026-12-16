@@ -11,16 +11,18 @@ from app.models import Company, CompanyMembership, Product, Supplier, SupplierDo
 
 
 def _seed_app():
-    app = create_app({
-        "TESTING": True,
-        "SECRET_KEY": "supplier-test-secret",
-        "SQLALCHEMY_DATABASE_URI": "sqlite://",
-        "WTF_CSRF_ENABLED": False,
-        "RATELIMIT_ENABLED": False,
-        "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
-        "SUPPLIER_DOCUMENT_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
-        "SUPPLIER_DOCUMENT_CLAMD_HOST": None,
-    })
+    app = create_app(
+        {
+            "TESTING": True,
+            "SECRET_KEY": "supplier-test-secret",
+            "SQLALCHEMY_DATABASE_URI": "sqlite://",
+            "WTF_CSRF_ENABLED": False,
+            "RATELIMIT_ENABLED": False,
+            "COMPLIANCE_EVIDENCE_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
+            "SUPPLIER_DOCUMENT_ENCRYPTION_KEY": Fernet.generate_key().decode("ascii"),
+            "SUPPLIER_DOCUMENT_CLAMD_HOST": None,
+        }
+    )
     with app.app_context():
         db.create_all()
         password = PasswordHasher().hash("a-very-strong-test-password")
@@ -33,23 +35,29 @@ def _seed_app():
         company = Company(name="Supplier Test", slug="supplier-test")
         db.session.add_all([admin, manager, company])
         db.session.flush()
-        db.session.add_all([
-            CompanyMembership(
-                user_id=admin.id, company_id=company.id, role="admin", status="active"
-            ),
-            CompanyMembership(
-                user_id=manager.id, company_id=company.id, role="manager", status="active"
-            ),
-        ])
+        db.session.add_all(
+            [
+                CompanyMembership(
+                    user_id=admin.id, company_id=company.id, role="admin", status="active"
+                ),
+                CompanyMembership(
+                    user_id=manager.id, company_id=company.id, role="manager", status="active"
+                ),
+            ]
+        )
         db.session.commit()
         ids = (str(company.id), str(admin.id), str(manager.id))
     return app, ids
 
 
 def _login(client, email, company_id):
-    response = client.post("/api/auth/login", json={
-        "email": email, "password": "a-very-strong-test-password",
-    })
+    response = client.post(
+        "/api/auth/login",
+        json={
+            "email": email,
+            "password": "a-very-strong-test-password",
+        },
+    )
     assert response.status_code == 200
     response = client.post("/api/auth/company", json={"company_id": company_id})
     assert response.status_code == 200
@@ -84,18 +92,20 @@ def test_supplier_submitter_cannot_self_approve_but_second_reviewer_can():
         supplier_id = created.json["item"]["id"]
         assert created.json["item"]["status"] == "pending_review"
         with app.app_context():
-            db.session.add(SupplierDocument(
-                company_id=UUID(company_id),
-                supplier_id=UUID(supplier_id),
-                uploaded_by_user_id=UUID(_admin_id),
-                original_filename="synthetic-licence.pdf",
-                content_type="application/pdf",
-                size_bytes=12,
-                sha256="a" * 64,
-                encrypted_content=b"synthetic-test-ciphertext",
-                scan_status="clean",
-                scanned_at=datetime.now(timezone.utc),
-            ))
+            db.session.add(
+                SupplierDocument(
+                    company_id=UUID(company_id),
+                    supplier_id=UUID(supplier_id),
+                    uploaded_by_user_id=UUID(_admin_id),
+                    original_filename="synthetic-licence.pdf",
+                    content_type="application/pdf",
+                    size_bytes=12,
+                    sha256="a" * 64,
+                    encrypted_content=b"synthetic-test-ciphertext",
+                    scan_status="clean",
+                    scanned_at=datetime.now(timezone.utc),
+                )
+            )
             db.session.commit()
 
         self_review = submitter.post(
@@ -305,9 +315,7 @@ def test_supplier_document_is_scanned_encrypted_and_download_audited(monkeypatch
             assert stored.encrypted_content != original
             assert stored.sha256 == __import__("hashlib").sha256(original).hexdigest()
 
-        downloaded = client.get(
-            f"/api/suppliers/{supplier_id}/documents/{document_id}"
-        )
+        downloaded = client.get(f"/api/suppliers/{supplier_id}/documents/{document_id}")
         assert downloaded.status_code == 200
         assert downloaded.data == original
         assert downloaded.headers["Cache-Control"] == "no-store"
@@ -358,7 +366,8 @@ def test_supplier_document_rejects_mismatched_file_signature_before_scanning(mon
         supplier_id = created.json["item"]["id"]
         scanner_called = []
         monkeypatch.setattr(
-            supplier_documents, "_clamav_scan",
+            supplier_documents,
+            "_clamav_scan",
             lambda _data: scanner_called.append(True) or "clean",
         )
         response = client.post(
@@ -375,13 +384,14 @@ def test_supplier_document_rejects_mismatched_file_signature_before_scanning(mon
             db.session.remove()
             db.drop_all()
 
+
 def test_supplier_document_routes_are_owned_once_by_dedicated_blueprint():
     app, _ids = _seed_app()
     try:
         upload_rules = [
-            rule for rule in app.url_map.iter_rules()
-            if rule.rule == "/api/suppliers/<uuid:supplier_id>/documents"
-            and "POST" in rule.methods
+            rule
+            for rule in app.url_map.iter_rules()
+            if rule.rule == "/api/suppliers/<uuid:supplier_id>/documents" and "POST" in rule.methods
         ]
         assert len(upload_rules) == 1
         assert upload_rules[0].endpoint.startswith("supplier_documents.")
@@ -390,3 +400,82 @@ def test_supplier_document_routes_are_owned_once_by_dedicated_blueprint():
             db.session.remove()
             db.drop_all()
 
+
+
+def test_supplier_beneficiary_requires_masked_destination_and_independent_verification():
+    app, (company_id, admin_id, _manager_id) = _seed_app()
+    try:
+        submitter = app.test_client()
+        reviewer = app.test_client()
+        _login(submitter, "supplier-admin@example.test", company_id)
+        _login(reviewer, "supplier-manager@example.test", company_id)
+
+        created = submitter.post("/api/suppliers", json=_supplier_payload())
+        assert created.status_code == 201
+        supplier_id = created.json["item"]["id"]
+        with app.app_context():
+            db.session.add(
+                SupplierDocument(
+                    company_id=UUID(company_id),
+                    supplier_id=UUID(supplier_id),
+                    uploaded_by_user_id=UUID(admin_id),
+                    original_filename="synthetic-licence.pdf",
+                    content_type="application/pdf",
+                    size_bytes=12,
+                    sha256="b" * 64,
+                    encrypted_content=b"synthetic-test-ciphertext",
+                    scan_status="clean",
+                    scanned_at=datetime.now(timezone.utc),
+                )
+            )
+            db.session.commit()
+
+        approved = reviewer.post(
+            f"/api/suppliers/{supplier_id}/review",
+            json={"decision": "approve", "notes": "Synthetic licence reviewed."},
+        )
+        assert approved.status_code == 200
+
+        raw_destination = submitter.post(
+            f"/api/suppliers/{supplier_id}/beneficiaries",
+            json={
+                "channel": "mobile_money",
+                "provider_name": "Synthetic Mobile Network",
+                "beneficiary_name": "Synthetic Supplier",
+                "destination_masked": "255712345678",
+                "currency": "TZS",
+            },
+        )
+        assert raw_destination.status_code == 400
+        assert "masked destination" in raw_destination.json["error"]
+
+        beneficiary = submitter.post(
+            f"/api/suppliers/{supplier_id}/beneficiaries",
+            json={
+                "channel": "bank_transfer",
+                "provider_name": "Synthetic Bank",
+                "beneficiary_name": "Synthetic Supplier",
+                "destination_masked": "Account ending 1234",
+                "currency": "TZS",
+            },
+        )
+        assert beneficiary.status_code == 201
+        beneficiary_id = beneficiary.json["item"]["id"]
+        assert beneficiary.json["item"]["status"] == "pending_verification"
+
+        self_verification = submitter.post(
+            f"/api/supplier-beneficiaries/{beneficiary_id}/verify",
+            json={},
+        )
+        assert self_verification.status_code == 403
+
+        verified = reviewer.post(
+            f"/api/supplier-beneficiaries/{beneficiary_id}/verify",
+            json={},
+        )
+        assert verified.status_code == 200
+        assert verified.json["item"]["status"] == "verified"
+    finally:
+        with app.app_context():
+            db.session.remove()
+            db.drop_all()

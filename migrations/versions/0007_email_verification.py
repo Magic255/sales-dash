@@ -4,7 +4,6 @@ Revision ID: 0007_email_verification
 Revises: 0006_sales_domain
 """
 
-
 # ruff: noqa: I001
 from alembic import op
 import sqlalchemy as sa
@@ -124,9 +123,7 @@ def upgrade():
         """
     )
 
-    op.drop_constraint(
-        op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check"
-    )
+    op.drop_constraint(op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check")
     op.create_check_constraint(
         "event_type_is_supported",
         "audit_logs",
@@ -136,9 +133,7 @@ def upgrade():
 
 
 def downgrade():
-    op.drop_constraint(
-        op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check"
-    )
+    op.drop_constraint(op.f("ck_audit_logs_event_type_is_supported"), "audit_logs", type_="check")
     op.create_check_constraint(
         "event_type_is_supported",
         "audit_logs",

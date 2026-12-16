@@ -60,13 +60,9 @@ def test_postgres_restricted_runtime_role_can_enroll_and_use_mfa():
         recovery_code = confirmation.json["recovery_codes"][0]
         client.post("/api/auth/logout")
 
-        second_login = client.post(
-            "/api/auth/login", json={"email": email, "password": password}
-        )
+        second_login = client.post("/api/auth/login", json={"email": email, "password": password})
         assert second_login.json == {"mfa_required": True}
-        challenge = client.post(
-            "/api/auth/mfa/challenge", json={"code": recovery_code}
-        )
+        challenge = client.post("/api/auth/mfa/challenge", json={"code": recovery_code})
         assert challenge.status_code == 200
         assert client.get("/api/auth/me").json["authenticated"] is True
     finally:
