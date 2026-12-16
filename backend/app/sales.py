@@ -101,8 +101,13 @@ def _record_discount_application(
         sale.company_id,
         {
             "sale_id": str(sale.id),
+            "customer_id": str(sale.customer_id),
             "sale_number": sale.sale_number,
             "currency": sale.currency,
+            "approval_reason": approval_request.reason if approval_request else None,
+            "approval_decision_reason": (
+                approval_request.decision_reason if approval_request else None
+            ),
             "old_discount_amount": str(previous_discount_amount),
             "new_discount_amount": str(sale.discount_amount),
             "discount_percent": str(discount_percent),
@@ -245,12 +250,16 @@ def _create_discount_approval_if_needed(sale, user, discount_percent, reason):
         status="pending",
     )
     db.session.add(approval)
+    db.session.flush()
     record_audit_event(
         db.session, user.id, "discount_approval_requested", sale.company_id,
         {
+            "approval_request_id": str(approval.id),
             "sale_id": str(sale.id),
+            "customer_id": str(sale.customer_id),
             "discount_percent": str(discount_percent),
             "role_limit_percent": str(limit),
+            "reason": reason,
         },
     )
     admins = db.session.scalars(
@@ -1654,6 +1663,23 @@ def decide_discount_approval(user, approval_id):
     except ValueError:
         return jsonify({"error": "A reason is required when rejecting a request."}), 400
 
+    # Lock the sale before its approval row. Draft edits take locks in this
+    # same order, avoiding an approval-row/sale-row deadlock under concurrency.
+    approval_ref = db.session.scalar(
+        select(DiscountApprovalRequest).where(
+            DiscountApprovalRequest.id == approval_id,
+            DiscountApprovalRequest.company_id == company_id,
+        )
+    )
+    if approval_ref is None:
+        return jsonify({"error": "Approval request not found."}), 404
+    sale = db.session.scalar(
+        select(Sale)
+        .where(Sale.id == approval_ref.sale_id, Sale.company_id == company_id)
+        .with_for_update()
+    )
+    if sale is None or sale.status != "draft":
+        return jsonify({"error": "Only requests for draft sales can be decided."}), 409
     approval = db.session.scalar(
         select(DiscountApprovalRequest)
         .where(
@@ -1664,17 +1690,10 @@ def decide_discount_approval(user, approval_id):
     )
     if approval is None:
         return jsonify({"error": "Approval request not found."}), 404
-    if approval.status != "pending":
-        return jsonify({"error": "This approval request has already been decided."}), 409
+    if approval.sale_id != sale.id or approval.status != "pending":
+        return jsonify({"error": "This approval request is no longer current."}), 409
     if approval.requested_by_user_id == user.id:
         return jsonify({"error": "You cannot approve your own discount request."}), 403
-    sale = db.session.scalar(
-        select(Sale)
-        .where(Sale.id == approval.sale_id, Sale.company_id == company_id)
-        .with_for_update()
-    )
-    if sale is None or sale.status != "draft":
-        return jsonify({"error": "Only requests for draft sales can be decided."}), 409
 
     approval.status = "approved" if decision == "approve" else "rejected"
     approval.approver_user_id = user.id
@@ -1688,6 +1707,8 @@ def decide_discount_approval(user, approval_id):
             "decision": approval.status,
             "requested_discount_percent": str(approval.requested_discount_percent),
             "requester_user_id": str(approval.requested_by_user_id),
+            "approver_user_id": str(user.id),
+            "decision_reason": decision_reason,
         },
     )
     _queue_notification(
