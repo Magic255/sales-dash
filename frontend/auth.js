@@ -70,9 +70,9 @@ function showLogin(message = "") {
 function showCompanies(data) {
   loginPanel.hidden = true;
   invitationRegistrationPanel.hidden = true;
-  companyPanel.hidden = false;
-  document.querySelector("#account-email").textContent = data.user.email;
   const isPlatformOwner = Boolean(data.is_platform_owner || data.user.is_platform_owner);
+  companyPanel.hidden = isPlatformOwner;
+  document.querySelector("#account-email").textContent = data.user.email;
   const ownerDashboard = document.querySelector("#platform-owner-dashboard");
   if (ownerDashboard) {
     ownerDashboard.hidden = !isPlatformOwner;
