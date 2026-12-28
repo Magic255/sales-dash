@@ -196,6 +196,16 @@ companySelect.addEventListener("change", async () => {
   }
 });
 
+document.querySelector("#platform-owner-logout-button")?.addEventListener("click", async () => {
+  try {
+    await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
+    csrfToken = "";
+    showLogin("You have been signed out.");
+  } catch (error) {
+    document.querySelector("#platform-dashboard-message").textContent = error.message;
+  }
+});
+
 document.querySelector("#logout-button").addEventListener("click", async () => {
   try {
     await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
