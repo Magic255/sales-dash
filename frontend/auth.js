@@ -71,8 +71,16 @@ function showCompanies(data) {
   loginPanel.hidden = true;
   invitationRegistrationPanel.hidden = true;
   const isPlatformOwner = Boolean(data.is_platform_owner || data.user.is_platform_owner);
-  companyPanel.hidden = isPlatformOwner;
+  companyPanel.hidden = false;
+  companyPanel.classList.toggle("platform-owner-mode", isPlatformOwner);
   document.querySelector("#account-email").textContent = data.user.email;
+  if (isPlatformOwner) {
+    document.querySelector("#company-title").textContent = "Platform owner account";
+    document.querySelector("#company-panel .eyebrow").textContent = "ACCOUNT SECURITY";
+  } else {
+    document.querySelector("#company-title").textContent = "Choose a company";
+    document.querySelector("#company-panel .eyebrow").textContent = "YOUR WORKSPACES";
+  }
   const ownerDashboard = document.querySelector("#platform-owner-dashboard");
   if (ownerDashboard) {
     ownerDashboard.hidden = !isPlatformOwner;
