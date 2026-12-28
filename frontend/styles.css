@@ -172,6 +172,7 @@ footer span { color: #51d6bd; padding: 0 6px; }
 }
 .platform-owner-dashboard[hidden] { display: none; }
 .platform-dashboard-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.platform-owner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .platform-dashboard-heading h2 { margin: 8px 0; font-size: 28px; letter-spacing: -.04em; }
 .platform-owner-dashboard h3 { margin: 26px 0 12px; font-size: 17px; }
 .platform-module-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
