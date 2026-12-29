@@ -49,8 +49,25 @@ async function apiRequest(path, options = {}) {
     headers,
     credentials: "same-origin",
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || "Something went wrong. Please try again.");
+  const contentType = response.headers.get("content-type") || "";
+  const data = contentType.includes("application/json")
+    ? await response.json().catch(() => ({}))
+    : {};
+  if (!response.ok) {
+    if (response.status === 429) {
+      const retryAfter = Number(response.headers.get("Retry-After") || 0);
+      const waitMessage = retryAfter > 0
+        ? ` Please wait about ${Math.ceil(retryAfter / 60)} minute(s) before trying again.`
+        : " Please wait before trying again.";
+      throw new Error((data.error || "Too many requests.") + waitMessage);
+    }
+    if (response.status === 400 && /csrf|security token/i.test(data.error || "")) {
+      throw new Error("Your secure session expired. Refresh this page and try again.");
+    }
+    throw new Error(data.error || (response.status >= 500
+      ? "The server could not complete this request. Please try again later."
+      : "The request could not be completed. Please check the details and try again."));
+  }
   return data;
 }
 
