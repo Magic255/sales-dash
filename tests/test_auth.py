@@ -120,6 +120,16 @@ def test_platform_owner_overview_is_separate_from_company_membership(app, monkey
     monkeypatch.setattr(
         auth, "_platform_deployments", lambda _target: {"status": "not_configured", "items": []}
     )
+    monkeypatch.setattr(
+        auth,
+        "_platform_owner_account_summary",
+        lambda: {
+            "companies": {"total": 0, "active": 0, "inactive": 0},
+            "users": {"total": 1, "active": 1, "inactive": 0, "verified": 0, "unverified": 1},
+            "membership_roles": [],
+            "company_accounts": [],
+        },
+    )
     client = app.test_client()
     assert client.get("/api/auth/platform/overview").status_code == 401
 
