@@ -1,6 +1,6 @@
 # Production deployment checklist
 
-Render is the selected hosting platform for SALES DASH. The Render-specific setup is documented in [RENDER_DEPLOYMENT.md](RENDER_DEPLOYMENT.md). No Render resources or production URL have been configured yet. Do not treat a successful CI run as proof that a production environment is ready.
+SALES DASH is currently hosted on **Vercel** with **Neon PostgreSQL**. The production application is deployed and its database-aware `/api/health` endpoint returned HTTP 200 after the restricted runtime-login repair. This is evidence that the service is running, not public-launch approval. See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) for the active hosting setup.
 
 ## Release blockers
 
