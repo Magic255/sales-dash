@@ -4,6 +4,7 @@ Revision ID: 0026_platform_owner_metadata
 Revises: 0025_email_verify_one_active
 """
 
+# ruff: noqa: I001
 from alembic import op
 
 
