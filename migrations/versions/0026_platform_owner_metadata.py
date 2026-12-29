@@ -20,7 +20,7 @@ def upgrade():
         RETURNS jsonb
         LANGUAGE plpgsql
         SECURITY DEFINER
-        SET search_path = pg_catalog, public
+        SET search_path = pg_catalog
         AS $function$
         DECLARE
             owner_id uuid;
