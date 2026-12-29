@@ -430,13 +430,22 @@
           <h2 id="platform-owner-title">Platform operations</h2>
           <p class="panel-copy">Application modules, development progress, and Vercel deployment health. This view does not include company business records.</p>
         </div>
-        <button id="platform-dashboard-refresh" type="button" class="secondary-button">Refresh overview</button>
+        <div class="platform-owner-actions">
+          <button id="platform-dashboard-refresh" type="button" class="secondary-button">Refresh overview</button>
+          <button id="platform-owner-logout-button" type="button" class="secondary-button">Sign out</button>
+        </div>
       </div>
       <p id="platform-dashboard-message" class="form-message" role="status" aria-live="polite"></p>
       <h3>Application categories</h3>
       <div id="platform-module-grid" class="platform-module-grid">
         <p class="panel-copy">Loading application modules…</p>
       </div>
+      <section class="platform-activity-panel">
+        <h3>Customer companies and account status</h3>
+        <p class="panel-copy">Operational account metadata only. This does not expose company sales, customer, inventory or finance records.</p>
+        <div id="platform-account-metrics" class="platform-account-metrics"><p class="panel-copy">Loading account totals…</p></div>
+        <div id="platform-company-accounts" class="platform-company-accounts"><p class="panel-copy">Loading customer company statuses…</p></div>
+      </section>
       <section class="platform-activity-panel">
         <h3>System health</h3>
         <p id="platform-system-health" class="platform-security-boundary">Checking application and database health…</p>
