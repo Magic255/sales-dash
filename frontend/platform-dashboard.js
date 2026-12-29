@@ -39,6 +39,9 @@ function renderPlatformAccountSummary(summary) {
     ["Verified accounts", summary.users?.verified ?? 0],
     ["Awaiting verification", summary.users?.unverified ?? 0],
   ];
+  for (const role of summary.membership_roles || []) {
+    cards.push([String(role.role || "unknown") + " memberships", role.count ?? 0]);
+  }
   for (const [label, value] of cards) {
     const card = platformNode("article", "platform-account-metric");
     card.append(
