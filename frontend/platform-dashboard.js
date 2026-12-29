@@ -25,6 +25,54 @@ function renderPlatformModules(modules) {
   }
 }
 
+function renderPlatformAccountSummary(summary) {
+  const metrics = document.querySelector("#platform-account-metrics");
+  const companies = document.querySelector("#platform-company-accounts");
+  metrics.replaceChildren();
+  companies.replaceChildren();
+
+  const cards = [
+    ["Companies", summary.companies?.total ?? 0],
+    ["Active companies", summary.companies?.active ?? 0],
+    ["User accounts", summary.users?.total ?? 0],
+    ["Active accounts", summary.users?.active ?? 0],
+    ["Verified accounts", summary.users?.verified ?? 0],
+    ["Awaiting verification", summary.users?.unverified ?? 0],
+  ];
+  for (const [label, value] of cards) {
+    const card = platformNode("article", "platform-account-metric");
+    card.append(
+      platformNode("span", "", label),
+      platformNode("strong", "", Number(value).toLocaleString()),
+    );
+    metrics.append(card);
+  }
+
+  const accounts = summary.company_accounts || [];
+  if (!accounts.length) {
+    companies.append(platformNode("p", "panel-copy", "No customer companies have been created."));
+    return;
+  }
+  for (const account of accounts) {
+    const row = platformNode("article", "platform-company-account");
+    const heading = platformNode("div", "platform-deployment-heading");
+    heading.append(
+      platformNode("strong", "", account.name),
+      platformNode("span", "deployment-state", account.status),
+    );
+    row.append(
+      heading,
+      platformNode(
+        "p",
+        "panel-copy",
+        Number(account.member_count || 0).toLocaleString() + " members · " +
+          Number(account.active_member_count || 0).toLocaleString() + " active",
+      ),
+    );
+    companies.append(row);
+  }
+}
+
 function renderPlatformDeployments(target, result) {
   const container = document.querySelector(
     target === "preview" ? "#platform-preview-deployments" : "#platform-production-deployments",
@@ -114,6 +162,7 @@ async function loadPlatformOwnerDashboard() {
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(data.error || "Platform overview could not be loaded.");
     renderPlatformModules(data.modules || []);
+    renderPlatformAccountSummary(data.account_summary || {});
     const health = data.system_health || {status: "unknown", database: "unknown"};
     document.querySelector("#platform-system-health").textContent =
       "Application: " + health.status + " · Database: " + health.database;
