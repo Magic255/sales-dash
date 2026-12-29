@@ -164,7 +164,10 @@ def resend_verification():
                 )
             except Exception:
                 db.session.rollback()
-                current_app.logger.warning("Email verification delivery failed.")
+                current_app.logger.warning(
+                    "Email verification delivery failed (%s).",
+                    type(error).__name__,
+                )
     return jsonify({"message": "If the account needs verification, an email will be sent."})
 
 
