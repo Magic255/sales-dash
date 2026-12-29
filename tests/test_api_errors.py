@@ -1,4 +1,7 @@
+from types import SimpleNamespace
+
 from flask_limiter.errors import RateLimitExceeded
+from werkzeug.wrappers import Response
 
 from app import create_app
 
@@ -15,10 +18,14 @@ def test_rate_limit_errors_are_json_api_responses():
 
     @application.get("/_test/rate-limit")
     def trigger_rate_limit():
-        raise RateLimitExceeded("test limit")
+        raise RateLimitExceeded(
+            SimpleNamespace(error_message=None),
+            response=Response(status=429, headers={"Retry-After": "120"}),
+        )
 
     response = application.test_client().get("/_test/rate-limit")
 
     assert response.status_code == 429
     assert response.is_json
     assert "Too many verification requests" in response.json["error"]
+    assert response.headers["Retry-After"] == "120"
