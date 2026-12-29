@@ -3,6 +3,7 @@ import os
 from cryptography.fernet import Fernet
 from flask import Flask, jsonify, request, send_from_directory
 from flask_limiter import Limiter
+from flask_limiter.errors import RateLimitExceeded
 from flask_limiter.util import get_remote_address
 from flask_wtf.csrf import CSRFError, CSRFProtect
 from sqlalchemy import text
@@ -87,6 +88,17 @@ def create_app(test_config=None):
     @app.errorhandler(CSRFError)
     def handle_csrf_error(_error):
         return jsonify({"error": "Your security token expired. Refresh and try again."}), 400
+
+    @app.errorhandler(RateLimitExceeded)
+    def handle_rate_limit_error(error):
+        response = jsonify({
+            "error": "Too many verification requests. Please wait before trying again."
+        })
+        response.status_code = 429
+        retry_after = error.get_response().headers.get("Retry-After")
+        if retry_after:
+            response.headers["Retry-After"] = retry_after
+        return response
 
     @app.after_request
     def add_security_headers(response):
