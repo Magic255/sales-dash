@@ -215,3 +215,33 @@ footer span { color: #51d6bd; padding: 0 6px; }
 
 .platform-module-status.status-pending { color: #e8bb79; }
 .platform-module-status.status-requires-configuration { color: #e8bb79; }
+
+
+.platform-owner-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#company-panel.platform-owner-mode > label[for="company-select"],
+#company-panel.platform-owner-mode > #company-select,
+#company-panel.platform-owner-mode > #company-message,
+#company-panel.platform-owner-mode > #workspace-ready,
+#company-panel.platform-owner-mode > #audit-panel,
+#company-panel.platform-owner-mode > #sales-workspace { display: none; }
+.platform-account-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0;
+}
+.platform-account-metric, .platform-company-account {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid #2a3c52;
+  border-radius: 10px;
+  background: #0b1725;
+}
+.platform-account-metric span { display: block; color: #91a4bb; font-size: 11px; }
+.platform-account-metric strong { display: block; margin-top: 7px; color: #7ddfce; font-size: 22px; }
+.platform-company-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.platform-company-account .panel-copy { margin-bottom: 0; }
+@media (max-width: 620px) {
+  .platform-account-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .platform-company-accounts { grid-template-columns: 1fr; }
+}

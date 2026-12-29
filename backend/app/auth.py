@@ -712,6 +712,13 @@ def _github_items(path: str) -> dict:
     return {"status": "connected", "items": items}
 
 
+def _platform_owner_account_summary():
+    """Return only the database-owned, owner-gated operational metadata summary."""
+    return db.session.execute(
+        text("SELECT public.platform_owner_summary()")
+    ).scalar_one()
+
+
 @auth_bp.get("/platform/overview")
 @login_required
 def platform_owner_overview(user):
@@ -726,6 +733,13 @@ def platform_owner_overview(user):
         return jsonify({"error": "Platform owner service is not yet ready."}), 503
     if not is_platform_owner:
         return jsonify({"error": "Platform owner access required."}), 403
+
+    try:
+        account_summary = _platform_owner_account_summary()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.warning("Platform owner account metadata is unavailable.")
+        return jsonify({"error": "Platform owner account metadata is not ready."}), 503
 
     modules = [
         {"name": "Customers", "category": "Business", "status": "available"},
@@ -755,6 +769,7 @@ def platform_owner_overview(user):
     return jsonify(
         {
             "modules": modules,
+            "account_summary": account_summary,
             "system_health": system_health,
             "development": {
                 "pull_requests": _github_items("pulls"),
