@@ -19,7 +19,7 @@ def test_rate_limit_errors_are_json_api_responses():
     @application.get("/_test/rate-limit")
     def trigger_rate_limit():
         raise RateLimitExceeded(
-            SimpleNamespace(error_message=None),
+            SimpleNamespace(limit="test limit", error_message=None),
             response=Response(status=429, headers={"Retry-After": "120"}),
         )
 
