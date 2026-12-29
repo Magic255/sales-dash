@@ -74,6 +74,7 @@ async function apiRequest(path, options = {}) {
 function showLogin(message = "") {
   loginPanel.hidden = false;
   companyPanel.hidden = true;
+  companyPanel.classList.remove("platform-owner-mode");
   mfaLoginPanel.hidden = true;
   invitationRegistrationPanel.hidden = true;
   loginMessage.textContent = message;
@@ -90,6 +91,11 @@ function showCompanies(data) {
   companyPanel.hidden = false;
   document.querySelector("#account-email").textContent = data.user.email;
   const isPlatformOwner = Boolean(data.is_platform_owner || data.user.is_platform_owner);
+  companyPanel.classList.toggle("platform-owner-mode", isPlatformOwner);
+  document.querySelector("#company-title").textContent =
+    isPlatformOwner ? "Platform owner account" : "Choose a company";
+  document.querySelector("#company-panel .eyebrow").textContent =
+    isPlatformOwner ? "ACCOUNT SECURITY" : "YOUR WORKSPACES";
   const ownerDashboard = document.querySelector("#platform-owner-dashboard");
   if (ownerDashboard) {
     ownerDashboard.hidden = !isPlatformOwner;
@@ -210,6 +216,16 @@ companySelect.addEventListener("change", async () => {
   } catch (error) {
     companyMessage.textContent = error.message;
     companySelect.value = "";
+  }
+});
+
+document.querySelector("#platform-owner-logout-button")?.addEventListener("click", async () => {
+  try {
+    await apiRequest("/api/auth/logout", { method: "POST", body: "{}" });
+    csrfToken = "";
+    showLogin("You have been signed out.");
+  } catch (error) {
+    document.querySelector("#platform-dashboard-message").textContent = error.message;
   }
 });
 
