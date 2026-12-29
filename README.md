@@ -21,6 +21,7 @@ SALES DASH helps organizations manage sales activity across one or more companie
 
 - PostgreSQL is the production relational database, with SQLAlchemy and Alembic migrations.
 - Company data isolation is enforced in PostgreSQL with row-level security, not frontend filtering.
+- The Platform Owner is a separate global operator role, not a customer-company membership; oversight is limited to safe operational metadata and never grants tenant business-record access.
 - The web app uses a separate, restricted database login; database-admin credentials are reserved for migrations and controlled provisioning.
 - Browser authentication uses signed, HTTP-only, SameSite session cookies, CSRF protection, and server-side membership checks.
 - Passwords are hashed with Argon2id.
@@ -62,13 +63,19 @@ Implemented and merged:
 - Append-only, company-scoped security audit logs.
 - Tenant-scoped customer and product workflows with edit/archive/restore controls, sales workflows, dashboard summaries, sales reports, CSV exports, and draft sale editing.
 - PWA installation support and a public offline app shell. Sign-in and private company data require an internet connection.
+- Separate Platform Owner provisioning and operational dashboard for modules, development progress, service health, deployments, and aggregate customer-account metadata.
+
+Production posture (2026-12-29):
+- SALES DASH is deployed on Vercel with Neon PostgreSQL; the production health endpoint returned HTTP 200 after the restricted runtime-login repair.
+- All 19 application tables have row-level security enabled and forced. The web runtime uses a dedicated non-owner login with no BYPASSRLS and no direct tenant-table privileges.
 
 Still required before public launch:
-- Secure configuration and protected backup of the MFA encryption key in Render's secret environment settings.
-- Production-like verification of company settings and team-member administration.
-- Render resources configured and a tested production deployment.
-- Verified monitoring, backup retention, restore rehearsals, and incident-response procedures.
-- Final security review and role/tenant-isolation smoke tests in the production-like environment.
+- Complete an end-to-end production SMTP delivery test and verify the Platform Owner mailbox before private password setup.
+- Enable MFA for the Platform Owner and securely retain recovery codes.
+- Configure a read-only Vercel API token for embedded deployment monitoring; direct GitHub and Vercel links remain available.
+- Complete production-like company settings, team-member, role, and two-company isolation smoke tests with synthetic data.
+- Confirm production backup retention and complete a restore rehearsal; document incident response and credential rotation.
+- Review CI, dependency audit, CodeQL, and operational monitoring findings before accepting real customer data.
 
 Public self-registration is intentionally disabled. New accounts can be created only through a valid company invitation or controlled operator provisioning. Do not use real customer data or describe the project as production-ready until the remaining release blockers have been completed and verified.
 
@@ -76,7 +83,7 @@ Public self-registration is intentionally disabled. New accounts can be created 
 
 - [Local development setup](docs/LOCAL_SETUP.md)
 - [Production deployment checklist](docs/PRODUCTION_DEPLOYMENT.md)
-- [Render deployment guide](docs/RENDER_DEPLOYMENT.md)
+- [Vercel deployment guide](docs/VERCEL_DEPLOYMENT.md)\n- [Legacy Render deployment guide](docs/RENDER_DEPLOYMENT.md)
 - [Database backup and restore runbook](docs/DATABASE_BACKUP_RESTORE.md)
 - [Security monitoring](docs/SECURITY_MONITORING.md)
 - [Email delivery configuration](docs/EMAIL_CONFIGURATION.md)
