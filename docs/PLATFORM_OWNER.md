@@ -35,7 +35,7 @@ After deploying the dashboard, configure these server-side environment variables
 
 The Vercel token is used only by the server to request deployment metadata. It is never returned to the browser. Without the Vercel variables, the dashboard still shows application categories, system/database health, and GitHub development activity, while the deployment panels clearly report that Vercel is not configured.
 
-The dashboard does not read company records. It displays module availability, open pull requests/issues, database readiness, and deployment metadata only.
+The dashboard does not read tenant business records. It displays module availability, open pull requests/issues, database readiness, and deployment metadata only. The owner-gated account summary shows aggregate company/user statuses, company names and membership counts, and role distributions; it never returns user emails or sales, customer, inventory, finance, supplier, or other tenant business records.
 
 
 ## Secure production provisioning
