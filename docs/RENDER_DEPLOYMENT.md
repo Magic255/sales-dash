@@ -1,3 +1,5 @@
+> **Legacy guide:** SALES DASH production now runs on Vercel with Neon PostgreSQL. Do not use this Render guide for current production setup. See [VERCEL_DEPLOYMENT.md](VERCEL_DEPLOYMENT.md) and [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) for the active architecture.
+
 # Render production deployment guide
 
 Render is the selected hosting platform for SALES DASH. This guide prepares the deployment; it does not mean a Render account, service, database, or production environment has been created. Do not use real customer data until every release gate in this guide and [PRODUCTION_DEPLOYMENT.md](PRODUCTION_DEPLOYMENT.md) has been verified.
