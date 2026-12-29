@@ -60,6 +60,23 @@ def upgrade():
                     )
                     FROM public.users
                 ),
+                'membership_roles', COALESCE(
+                    (
+                        SELECT jsonb_agg(
+                            jsonb_build_object(
+                                'role', role_counts.role,
+                                'count', role_counts.member_count
+                            )
+                            ORDER BY role_counts.role
+                        )
+                        FROM (
+                            SELECT membership.role, count(*) AS member_count
+                            FROM public.company_memberships AS membership
+                            GROUP BY membership.role
+                        ) AS role_counts
+                    ),
+                    '[]'::jsonb
+                ),
                 'company_accounts', COALESCE(
                     (
                         SELECT jsonb_agg(
