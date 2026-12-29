@@ -162,7 +162,7 @@ def resend_verification():
                     f"{link}\n\n"
                     "If you did not request this, you can ignore this message.",
                 )
-            except Exception:
+            except Exception as error:
                 db.session.rollback()
                 current_app.logger.warning(
                     "Email verification delivery failed (%s).",
