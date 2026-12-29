@@ -727,6 +727,15 @@ def platform_owner_overview(user):
     if not is_platform_owner:
         return jsonify({"error": "Platform owner access required."}), 403
 
+    try:
+        account_summary = db.session.execute(
+            text("SELECT public.platform_owner_summary()")
+        ).scalar_one()
+    except SQLAlchemyError:
+        db.session.rollback()
+        current_app.logger.warning("Platform owner account metadata is unavailable.")
+        return jsonify({"error": "Platform owner account metadata is not ready."}), 503
+
     modules = [
         {"name": "Customers", "category": "Business", "status": "available"},
         {"name": "Products", "category": "Business", "status": "available"},
@@ -755,6 +764,7 @@ def platform_owner_overview(user):
     return jsonify(
         {
             "modules": modules,
+            "account_summary": account_summary,
             "system_health": system_health,
             "development": {
                 "pull_requests": _github_items("pulls"),
