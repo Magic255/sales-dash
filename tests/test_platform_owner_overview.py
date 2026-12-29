@@ -65,6 +65,10 @@ def test_platform_owner_summary_is_metadata_only_and_owner_gated(platform_postgr
         assert account["status"] == "active"
         assert account["member_count"] == 1
         assert account["active_member_count"] == 1
+        assert any(
+            role["role"] == "admin" and role["count"] >= 1
+            for role in summary["membership_roles"]
+        )
         assert "email" not in summary
         assert "sales" not in summary
         assert "customers" not in summary
